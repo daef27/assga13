@@ -1,6 +1,7 @@
-import express, { Request, Response } from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import cookieSession from 'cookie-session';
 import { GoogleGenAI } from '@google/genai';
@@ -21,85 +22,140 @@ import {
   Associado,
   Mensalidade
 } from './src/data.js';
+import {
+  isCloudPersistenceEnabled,
+  loadCloudSnapshot,
+  saveCloudImage,
+  saveCloudSnapshot,
+} from './src/cloudStore.js';
 import { ADMIN_PASSWORD, isValidAdminPassword } from './adminAuth.js';
 
 const app = express();
 const PORT = 3000;
+const appDir = path.dirname(fileURLToPath(import.meta.url));
 const dataStorePath = process.env.VERCEL
   ? '/tmp/assga-data.json'
-  : path.join(process.cwd(), 'data', 'assga-data.json');
+  : path.join(appDir, 'data', 'assga-data.json');
+let cloudRevision = 0;
+let persistenceQueue = Promise.resolve();
 const uploadDir = process.env.VERCEL
   ? '/tmp/assga-uploads'
-  : path.join(process.cwd(), 'public', 'imagens', 'uploads');
+  : path.join(appDir, 'public', 'imagens', 'uploads');
 
-function persistDataStore() {
-  try {
+const memoryDataStore = new Map<string, unknown>([
+  ['config', assgaConfig],
+  ['noticias', noticias],
+  ['eventos', eventos],
+  ['diretoria', membrosDiretoria],
+  ['estatuto', capitulosEstatuto],
+  ['historia', {
+    id: 1,
+    titulo: 'Nossa História',
+    subtitulo: 'Conheça a trajetória da ASSGA, desde sua fundação até os dias atuais.',
+    data: 'Fundada em 2019 / Registro em 2024',
+    imagem: '/imagens/Assga_foto.jpg',
+    texto: 'A ASSGA - Associação dos Surdos foi fundada com o objetivo de promover o esporte, a integração social e os direitos linguísticos em LIBRAS.',
+  }],
+  ['slider', [
+    { imagem: '/imagens/foto1.jpg', texto: 'ASSGA - Associação Desportiva' },
+    { imagem: '/imagens/foto2.jpg', texto: 'Esporte e integração da ASSGA' },
+    { imagem: '/imagens/foto3-1.jpg', texto: 'Futsal e atividades esportivas ASSGA' }
+  ]]
+]);
+
+function getPersistedPayload() {
+  return {
+    associados,
+    mensalidades,
+    carteirinhas,
+    eventos,
+    noticias,
+    momentosAssga,
+    contatos,
+    voluntarios,
+    parceirosApoiadores,
+    apiData: Object.fromEntries(memoryDataStore),
+  };
+}
+
+function applyPersistedPayload(parsed: Record<string, unknown>) {
+  if (Array.isArray(parsed.associados)) associados.splice(0, associados.length, ...parsed.associados);
+  if (Array.isArray(parsed.mensalidades)) mensalidades.splice(0, mensalidades.length, ...parsed.mensalidades);
+  if (Array.isArray(parsed.carteirinhas)) carteirinhas.splice(0, carteirinhas.length, ...parsed.carteirinhas);
+  if (Array.isArray(parsed.eventos)) eventos.splice(0, eventos.length, ...parsed.eventos);
+  if (Array.isArray(parsed.noticias)) noticias.splice(0, noticias.length, ...parsed.noticias);
+  if (Array.isArray(parsed.momentosAssga)) momentosAssga.splice(0, momentosAssga.length, ...parsed.momentosAssga);
+  if (Array.isArray(parsed.contatos)) contatos.splice(0, contatos.length, ...parsed.contatos);
+  if (Array.isArray(parsed.voluntarios)) voluntarios.splice(0, voluntarios.length, ...parsed.voluntarios);
+  if (Array.isArray(parsed.parceirosApoiadores)) {
+    parceirosApoiadores.splice(0, parceirosApoiadores.length, ...parsed.parceirosApoiadores);
+  }
+  if (parsed.apiData && typeof parsed.apiData === 'object' && !Array.isArray(parsed.apiData)) {
+    for (const [collection, data] of Object.entries(parsed.apiData)) {
+      memoryDataStore.set(collection, data);
+    }
+  }
+}
+
+async function persistDataStore() {
+  const write = persistenceQueue.then(async () => {
+    const payload = getPersistedPayload();
+    if (isCloudPersistenceEnabled()) {
+      try {
+        cloudRevision = await saveCloudSnapshot(cloudRevision, payload);
+      } catch (saveError) {
+        try {
+          const latestSnapshot = await loadCloudSnapshot();
+          if (latestSnapshot) {
+            cloudRevision = latestSnapshot.revision;
+            applyPersistedPayload(latestSnapshot.data);
+          }
+        } catch (refreshError) {
+          throw new AggregateError(
+            [saveError, refreshError],
+            'Cloud save failed and the latest ASSGA data could not be reloaded.',
+          );
+        }
+        throw saveError;
+      }
+      return;
+    }
+
     const dir = path.dirname(dataStorePath);
     fs.mkdirSync(dir, { recursive: true });
-    const payload = {
-      associados,
-      mensalidades,
-      carteirinhas,
-      eventos,
-      noticias,
-      momentosAssga,
-      contatos,
-      voluntarios,
-      parceirosApoiadores,
-    };
     fs.writeFileSync(dataStorePath, JSON.stringify(payload, null, 2), 'utf8');
-  } catch (error) {
-    console.warn('Não foi possível persistir os dados no armazenamento local:', error);
-  }
+  });
+  persistenceQueue = write.then(() => undefined, () => undefined);
+  await write;
 }
 
-function loadPersistedData() {
-  try {
-    if (!fs.existsSync(dataStorePath)) {
-      persistDataStore();
-      return;
-    }
-
-    const raw = fs.readFileSync(dataStorePath, 'utf8');
-    if (!raw.trim()) {
-      persistDataStore();
-      return;
-    }
-
-    const parsed = JSON.parse(raw);
-    if (parsed.associados && Array.isArray(parsed.associados)) {
-      associados.splice(0, associados.length, ...parsed.associados);
-    }
-    if (parsed.mensalidades && Array.isArray(parsed.mensalidades)) {
-      mensalidades.splice(0, mensalidades.length, ...parsed.mensalidades);
-    }
-    if (parsed.carteirinhas && Array.isArray(parsed.carteirinhas)) {
-      carteirinhas.splice(0, carteirinhas.length, ...parsed.carteirinhas);
-    }
-    if (parsed.eventos && Array.isArray(parsed.eventos)) {
-      eventos.splice(0, eventos.length, ...parsed.eventos);
-    }
-    if (parsed.noticias && Array.isArray(parsed.noticias)) {
-      noticias.splice(0, noticias.length, ...parsed.noticias);
-    }
-    if (parsed.momentosAssga && Array.isArray(parsed.momentosAssga)) {
-      momentosAssga.splice(0, momentosAssga.length, ...parsed.momentosAssga);
-    }
-    if (parsed.contatos && Array.isArray(parsed.contatos)) {
-      contatos.splice(0, contatos.length, ...parsed.contatos);
-    }
-    if (parsed.voluntarios && Array.isArray(parsed.voluntarios)) {
-      voluntarios.splice(0, voluntarios.length, ...parsed.voluntarios);
-    }
-    if (parsed.parceirosApoiadores && Array.isArray(parsed.parceirosApoiadores)) {
-      parceirosApoiadores.splice(0, parceirosApoiadores.length, ...parsed.parceirosApoiadores);
-    }
-  } catch (error) {
-    console.warn('Não foi possível carregar os dados persistidos, mantendo o estado atual:', error);
+async function loadPersistedData() {
+  const cloudSnapshot = await loadCloudSnapshot();
+  if (cloudSnapshot) {
+    cloudRevision = cloudSnapshot.revision;
+    applyPersistedPayload(cloudSnapshot.data);
+    return;
   }
+
+  if (!fs.existsSync(dataStorePath)) {
+    await persistDataStore();
+    return;
+  }
+
+  const raw = fs.readFileSync(dataStorePath, 'utf8');
+  if (!raw.trim()) {
+    await persistDataStore();
+    return;
+  }
+
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Local ASSGA data file must contain a JSON object.');
+  }
+  applyPersistedPayload(parsed as Record<string, unknown>);
 }
 
-loadPersistedData();
+const dataStoreReady = loadPersistedData();
 
 try {
   fs.mkdirSync(uploadDir, { recursive: true });
@@ -117,11 +173,18 @@ const storage = multer.diskStorage({
   },
 });
 
+const allowedImageMimeTypes = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
 const upload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) {
+    if (allowedImageMimeTypes.has(file.mimetype)) {
       cb(null, true);
       return;
     }
@@ -144,16 +207,21 @@ app.use(
 
 // EJS View Engine
 app.set('view engine', 'ejs');
-app.set('views', path.join(process.cwd(), 'views'));
+app.set('views', path.join(appDir, 'views'));
 
 // Static files
-const publicDir = path.join(process.cwd(), 'public');
+const publicDir = path.join(appDir, 'public');
 app.use(express.static(publicDir));
 app.use('/static', express.static(publicDir));
 app.use('/static/imagens', express.static(path.join(publicDir, 'imagens')));
 app.use('/imagens', express.static(path.join(publicDir, 'imagens')));
 app.use('/imagens/uploads', express.static(uploadDir));
 app.use('/src/imagens', express.static(path.join(publicDir, 'imagens')));
+
+app.use(async (_req: Request, _res: Response, next) => {
+  await dataStoreReady;
+  next();
+});
 
 // Global template context middleware
 app.use((req: Request, res: Response, next) => {
@@ -198,8 +266,16 @@ function requireAdmin(req: Request, res: Response): boolean {
   return false;
 }
 
-function resolveFotoUrl(fotoArquivo: Express.Multer.File | undefined, fotoUrlBody: string | undefined): string {
+async function resolveFotoUrl(
+  fotoArquivo: Express.Multer.File | undefined,
+  fotoUrlBody: string | undefined,
+): Promise<string> {
   if (fotoArquivo) {
+    if (isCloudPersistenceEnabled()) {
+      const content = await fs.promises.readFile(fotoArquivo.path);
+      const cloudUrl = await saveCloudImage(fotoArquivo.filename, fotoArquivo.mimetype, content);
+      if (cloudUrl) return cloudUrl;
+    }
     return `/imagens/uploads/${fotoArquivo.filename}`;
   }
 
@@ -651,7 +727,7 @@ app.get('/admin/associados/novo', (req: Request, res: Response) => {
 });
 
 // Novo Associado
-app.post('/admin/associados/novo', upload.single('foto'), (req: Request, res: Response) => {
+app.post('/admin/associados/novo', upload.single('foto'), async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const {
@@ -669,7 +745,7 @@ app.post('/admin/associados/novo', upload.single('foto'), (req: Request, res: Re
     foto_url,
   } = req.body;
 
-  const fotoUrlFinal = resolveFotoUrl(req.file, foto_url);
+  const fotoUrlFinal = await resolveFotoUrl(req.file, foto_url);
 
   const novoId = Date.now();
   const matriculaSeq = String(associados.length + 1).padStart(3, '0');
@@ -696,7 +772,6 @@ app.post('/admin/associados/novo', upload.single('foto'), (req: Request, res: Re
   };
 
   associados.unshift(novoAssociado);
-  persistDataStore();
 
   // Gera carteirinha oficial vinculada
   const randomHex = Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -711,14 +786,14 @@ app.post('/admin/associados/novo', upload.single('foto'), (req: Request, res: Re
     via: 1,
     ativa: true,
   });
-  persistDataStore();
+  await persistDataStore();
 
   addFlash(req, `Associado ${novoAssociado.nome} (${novaMatricula}) cadastrado com sucesso! Carteirinha digital gerada.`, 'success');
   res.redirect('/admin/associados');
 });
 
 // Editar Associado
-app.post('/admin/associados/:id/editar', upload.single('foto'), (req: Request, res: Response) => {
+app.post('/admin/associados/:id/editar', upload.single('foto'), async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -736,7 +811,7 @@ app.post('/admin/associados/:id/editar', upload.single('foto'), (req: Request, r
     assoc.validade_carteirinha = req.body.validade_carteirinha || assoc.validade_carteirinha;
     assoc.cidade = req.body.cidade || assoc.cidade;
     assoc.status = req.body.status || assoc.status;
-    assoc.foto_url = resolveFotoUrl(req.file, req.body.foto_url || assoc.foto_url);
+    assoc.foto_url = await resolveFotoUrl(req.file, req.body.foto_url || assoc.foto_url);
 
     // Atualiza validade da carteirinha também
     const cart = carteirinhas.find(c => c.associado_id === id);
@@ -745,7 +820,7 @@ app.post('/admin/associados/:id/editar', upload.single('foto'), (req: Request, r
       cart.ativa = assoc.status === 'Ativo';
     }
 
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Dados de ${assoc.nome} atualizados com sucesso!`, 'success');
   } else {
     addFlash(req, 'Associado não encontrado.', 'danger');
@@ -755,7 +830,7 @@ app.post('/admin/associados/:id/editar', upload.single('foto'), (req: Request, r
 });
 
 // Alterar Status do Associado
-app.post('/admin/associados/:id/status', (req: Request, res: Response) => {
+app.post('/admin/associados/:id/status', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -767,7 +842,7 @@ app.post('/admin/associados/:id/status', (req: Request, res: Response) => {
     if (cart) cart.ativa = assoc.status === 'Ativo';
 
     const statusType = assoc.status === 'Ativo' ? 'success' : assoc.status === 'Pendente' ? 'warning' : 'danger';
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Status de ${assoc.nome} alterado para ${assoc.status}!`, statusType);
   }
 
@@ -775,7 +850,7 @@ app.post('/admin/associados/:id/status', (req: Request, res: Response) => {
 });
 
 // Excluir Associado
-app.post('/admin/associados/:id/excluir', (req: Request, res: Response) => {
+app.post('/admin/associados/:id/excluir', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -784,7 +859,7 @@ app.post('/admin/associados/:id/excluir', (req: Request, res: Response) => {
   if (index !== -1) {
     const nome = associados[index].nome;
     associados.splice(index, 1);
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Associado ${nome} removido do quadro.`, 'warning');
   }
 
@@ -830,7 +905,7 @@ app.get('/admin/mensalidades', (req: Request, res: Response) => {
 });
 
 // Novo Lançamento de Mensalidade
-app.post('/admin/mensalidades/novo', (req: Request, res: Response) => {
+app.post('/admin/mensalidades/novo', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const { associado_id, mes_referencia, ano_referencia, valor, metodo, status, observacoes } = req.body;
@@ -847,14 +922,14 @@ app.post('/admin/mensalidades/novo', (req: Request, res: Response) => {
     data_pagamento: status === 'Pago' ? new Date().toISOString().split('T')[0] : undefined,
     observacoes: observacoes ? String(observacoes) : undefined,
   });
-  persistDataStore();
+  await persistDataStore();
 
   addFlash(req, 'Lançamento de mensalidade registrado com sucesso!', 'success');
   res.redirect('/admin/mensalidades');
 });
 
 // Alterar Status da Mensalidade
-app.post('/admin/mensalidades/:id/status', (req: Request, res: Response) => {
+app.post('/admin/mensalidades/:id/status', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -868,7 +943,7 @@ app.post('/admin/mensalidades/:id/status', (req: Request, res: Response) => {
       m.data_pagamento = undefined;
     }
     const statusType = m.status === 'Pago' ? 'success' : m.status === 'Pendente' ? 'warning' : 'danger';
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Status da mensalidade atualizado para ${m.status}!`, statusType);
   }
 
@@ -876,7 +951,7 @@ app.post('/admin/mensalidades/:id/status', (req: Request, res: Response) => {
 });
 
 // Excluir Mensalidade
-app.post('/admin/mensalidades/:id/excluir', (req: Request, res: Response) => {
+app.post('/admin/mensalidades/:id/excluir', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -885,14 +960,14 @@ app.post('/admin/mensalidades/:id/excluir', (req: Request, res: Response) => {
   if (index !== -1) {
     const valor = mensalidades[index].valor;
     mensalidades.splice(index, 1);
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Mensalidade de R$ ${Number(valor).toFixed(2).replace('.', ',')} removida com sucesso.`, 'warning');
   }
 
   res.redirect('/admin/mensalidades');
 });
 
-app.delete('/admin/mensalidades/:id/excluir', (req: Request, res: Response) => {
+app.delete('/admin/mensalidades/:id/excluir', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -901,7 +976,7 @@ app.delete('/admin/mensalidades/:id/excluir', (req: Request, res: Response) => {
   if (index !== -1) {
     const valor = mensalidades[index].valor;
     mensalidades.splice(index, 1);
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Mensalidade de R$ ${Number(valor).toFixed(2).replace('.', ',')} removida com sucesso.`, 'warning');
   }
 
@@ -927,7 +1002,7 @@ app.get('/admin/carteirinhas', (req: Request, res: Response) => {
 });
 
 // Alternar Status da Carteirinha (Ativa / Inativa)
-app.post('/admin/carteirinhas/:id/toggle', (req: Request, res: Response) => {
+app.post('/admin/carteirinhas/:id/toggle', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -935,7 +1010,7 @@ app.post('/admin/carteirinhas/:id/toggle', (req: Request, res: Response) => {
 
   if (cart) {
     cart.ativa = !cart.ativa;
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Carteirinha ${cart.codigo_autenticacao} ${cart.ativa ? 'ativada' : 'suspensa'} com sucesso!`, 'info');
   }
 
@@ -943,7 +1018,7 @@ app.post('/admin/carteirinhas/:id/toggle', (req: Request, res: Response) => {
 });
 
 // Excluir Carteirinha
-app.post('/admin/carteirinhas/:id/excluir', (req: Request, res: Response) => {
+app.post('/admin/carteirinhas/:id/excluir', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -952,7 +1027,7 @@ app.post('/admin/carteirinhas/:id/excluir', (req: Request, res: Response) => {
   if (index !== -1) {
     const codigo = carteirinhas[index].codigo_autenticacao;
     carteirinhas.splice(index, 1);
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Carteirinha ${codigo} removida com sucesso.`, 'warning');
   }
 
@@ -960,7 +1035,7 @@ app.post('/admin/carteirinhas/:id/excluir', (req: Request, res: Response) => {
 });
 
 // Renovar Carteirinha (+1 Ano)
-app.post('/admin/carteirinhas/:id/renovar', (req: Request, res: Response) => {
+app.post('/admin/carteirinhas/:id/renovar', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -978,7 +1053,7 @@ app.post('/admin/carteirinhas/:id/renovar', (req: Request, res: Response) => {
       assoc.status = 'Ativo';
     }
 
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Validade da carteirinha renovada com sucesso até 31/12/${novoAno}!`, 'success');
   }
 
@@ -1047,7 +1122,7 @@ app.get('/admin/conteudo', (req: Request, res: Response) => {
   });
 });
 
-app.post('/admin/conteudo/parceiro/novo', (req: Request, res: Response) => {
+app.post('/admin/conteudo/parceiro/novo', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const nome = String(req.body.nome || '').trim();
@@ -1066,13 +1141,13 @@ app.post('/admin/conteudo/parceiro/novo', (req: Request, res: Response) => {
     imagem,
     ordem: parceirosApoiadores.length + 1,
   });
-  persistDataStore();
+  await persistDataStore();
 
   addFlash(req, 'Parceiro/apoiador cadastrado com sucesso!', 'success');
   res.redirect('/admin/conteudo');
 });
 
-app.post('/admin/conteudo/parceiro/:id/excluir', (req: Request, res: Response) => {
+app.post('/admin/conteudo/parceiro/:id/excluir', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -1081,14 +1156,14 @@ app.post('/admin/conteudo/parceiro/:id/excluir', (req: Request, res: Response) =
   if (index !== -1) {
     const nome = parceirosApoiadores[index].nome;
     parceirosApoiadores.splice(index, 1);
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Parceiro/apoiador "${nome}" removido.`, 'warning');
   }
 
   res.redirect('/admin/conteudo');
 });
 
-app.post('/admin/conteudo/momento/novo', (req: Request, res: Response) => {
+app.post('/admin/conteudo/momento/novo', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const { titulo, subtitulo, badge, imagem } = req.body;
@@ -1101,13 +1176,13 @@ app.post('/admin/conteudo/momento/novo', (req: Request, res: Response) => {
     badge: String(badge || 'Comunidade & Liderança').trim(),
     ordem: momentosAssga.length + 1,
   });
-  persistDataStore();
+  await persistDataStore();
 
   addFlash(req, 'Novo momento da ASSGA adicionado ao portal!', 'success');
   res.redirect('/admin/conteudo');
 });
 
-app.post('/admin/conteudo/momento/:id/excluir', (req: Request, res: Response) => {
+app.post('/admin/conteudo/momento/:id/excluir', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -1116,14 +1191,14 @@ app.post('/admin/conteudo/momento/:id/excluir', (req: Request, res: Response) =>
   if (index !== -1) {
     const titulo = momentosAssga[index].titulo;
     momentosAssga.splice(index, 1);
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Momento "${titulo}" removido do portal.`, 'warning');
   }
 
   res.redirect('/admin/conteudo');
 });
 
-app.post('/admin/conteudo/noticia/novo', (req: Request, res: Response) => {
+app.post('/admin/conteudo/noticia/novo', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const { titulo, conteudo, imagem, data } = req.body;
@@ -1136,13 +1211,13 @@ app.post('/admin/conteudo/noticia/novo', (req: Request, res: Response) => {
     data: String(data || new Date().toLocaleDateString('pt-BR')),
     destaque: true,
   });
-  persistDataStore();
+  await persistDataStore();
 
   addFlash(req, 'Notícia em destaque publicada com sucesso!', 'success');
   res.redirect('/admin/conteudo');
 });
 
-app.post('/admin/conteudo/noticia/:id/excluir', (req: Request, res: Response) => {
+app.post('/admin/conteudo/noticia/:id/excluir', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -1151,7 +1226,7 @@ app.post('/admin/conteudo/noticia/:id/excluir', (req: Request, res: Response) =>
   if (index !== -1) {
     const titulo = noticias[index].titulo;
     noticias.splice(index, 1);
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Notícia "${titulo}" removida do destaque.`, 'warning');
   }
 
@@ -1176,7 +1251,7 @@ app.get('/admin/eventos', (req: Request, res: Response) => {
 });
 
 // Novo Evento
-app.post('/admin/eventos/novo', (req: Request, res: Response) => {
+app.post('/admin/eventos/novo', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const { titulo, tipo, data_inicio, local, descricao, imagem_url, libras_disponivel } = req.body;
@@ -1193,14 +1268,14 @@ app.post('/admin/eventos/novo', (req: Request, res: Response) => {
     destaque: true,
     ativo: true,
   });
-  persistDataStore();
+  await persistDataStore();
 
   addFlash(req, 'Novo evento cadastrado com sucesso no portal!', 'success');
   res.redirect('/admin/eventos');
 });
 
 // Excluir Evento
-app.post('/admin/eventos/:id/excluir', (req: Request, res: Response) => {
+app.post('/admin/eventos/:id/excluir', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
 
   const id = Number(req.params.id);
@@ -1209,7 +1284,7 @@ app.post('/admin/eventos/:id/excluir', (req: Request, res: Response) => {
   if (index !== -1) {
     const tit = eventos[index].titulo;
     eventos.splice(index, 1);
-    persistDataStore();
+    await persistDataStore();
     addFlash(req, `Evento "${tit}" excluído com sucesso.`, 'warning');
   }
 
@@ -1232,28 +1307,6 @@ app.get('/api/welcome', (req: Request, res: Response) => {
   res.json({ greeting: 'Olá, ASSGA! Bem-vindo ao portal oficial.' });
 });
 
-// 15. In-memory data store replicating api/data.js
-const memoryDataStore = new Map<string, any>([
-  ['config', assgaConfig],
-  ['noticias', noticias],
-  ['eventos', eventos],
-  ['diretoria', membrosDiretoria],
-  ['estatuto', capitulosEstatuto],
-  ['historia', {
-    id: 1,
-    titulo: 'Nossa História',
-    subtitulo: 'Conheça a trajetória da ASSGA, desde sua fundação até os dias atuais.',
-    data: 'Fundada em 2019 / Registro em 2024',
-    imagem: '/imagens/Assga_foto.jpg',
-    texto: 'A ASSGA - Associação dos Surdos foi fundada com o objetivo de promover o esporte, a integração social e os direitos linguísticos em LIBRAS.',
-  }],
-  ['slider', [
-    { imagem: '/imagens/foto1.jpg', texto: 'ASSGA - Associação Desportiva' },
-    { imagem: '/imagens/foto2.jpg', texto: 'Esporte e integração da ASSGA' },
-    { imagem: '/imagens/foto3-1.jpg', texto: 'Futsal e atividades esportivas ASSGA' }
-  ]]
-]);
-
 app.get('/api/data', (req: Request, res: Response) => {
   const collection = String(req.query?.collection || '').trim().toLowerCase();
   if (collection === 'socios' || collection === 'inscricoes') {
@@ -1269,16 +1322,19 @@ app.get('/api/data', (req: Request, res: Response) => {
   return res.json(data);
 });
 
-app.post('/api/data', (req: Request, res: Response) => {
+app.post('/api/data', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
   const collection = String(req.query?.collection || '').trim().toLowerCase();
   if (!collection) {
     return res.status(400).json({ error: 'Parâmetro collection é obrigatório.' });
   }
   memoryDataStore.set(collection, req.body);
+  await persistDataStore();
   res.json({ status: 'ok', collection });
 });
 
-app.post('/contato', (req: Request, res: Response) => {
+app.post('/contato', async (req: Request, res: Response) => {
   const nome = String(req.body?.nome || '').trim();
   const email = String(req.body?.email || '').trim();
   const telefone = String(req.body?.telefone || '').trim();
@@ -1297,13 +1353,13 @@ app.post('/contato', (req: Request, res: Response) => {
     mensagem,
     criado_em: new Date().toISOString(),
   });
-  persistDataStore();
+  await persistDataStore();
 
   addFlash(req, 'Mensagem enviada com sucesso. Nossa equipe entrará em contato em breve.', 'success');
   res.redirect('/');
 });
 
-app.post('/voluntario', (req: Request, res: Response) => {
+app.post('/voluntario', async (req: Request, res: Response) => {
   const nome = String(req.body?.nome || '').trim();
   const email = String(req.body?.email || '').trim();
   const telefone = String(req.body?.telefone || '').trim();
@@ -1324,7 +1380,7 @@ app.post('/voluntario', (req: Request, res: Response) => {
     mensagem,
     criado_em: new Date().toISOString(),
   });
-  persistDataStore();
+  await persistDataStore();
 
   addFlash(req, 'Sua vontade de ajudar foi registrada com sucesso. Em breve a ASSGA entrará em contato.', 'success');
   res.redirect('/');
@@ -1381,12 +1437,25 @@ app.post('/api/assistente-libras', async (req: Request, res: Response) => {
   }
 });
 
+app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
+  console.error('Request failed:', error);
+  if (res.headersSent) return next(error);
+  return res.status(500).send('A operação falhou ao acessar ou salvar os dados. Tente novamente.');
+});
+
 // Start the local HTTP server only for non-Vercel environments.
 // On Vercel, the platform invokes the exported app as a serverless function.
 if (!process.env.VERCEL) {
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Portal ASSGA running on http://localhost:${PORT}`);
-  });
+  void dataStoreReady
+    .then(() => {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`Portal ASSGA running on http://localhost:${PORT}`);
+      });
+    })
+    .catch((error: unknown) => {
+      console.error('Failed to initialize ASSGA data persistence:', error);
+      process.exitCode = 1;
+    });
 }
 
 export default app;

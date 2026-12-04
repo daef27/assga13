@@ -1,4 +1,7 @@
 {
+  "scripts": {
+    "dev": "npm --prefix site_assga run dev"
+  },
   "devDependencies": {
     "@vercel/node": "^13.0.0"
   }

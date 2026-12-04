@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "installCommand": "npm --prefix site_assga ci",
+  "builds": [
+    {
+      "src": "site_assga/server.ts",
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": [
+          "site_assga/views/**/*",
+          "site_assga/public/**/*",
+          "site_assga/data/**/*"
+        ]
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "site_assga/server.ts"
+    }
+  ]
+}
