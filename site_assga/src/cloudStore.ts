@@ -11,7 +11,7 @@ function getCloudConfig(): { url: string; serviceRoleKey: string } | null {
     return { url: url.replace(/\/+$/, ''), serviceRoleKey };
   }
 
-  if (url || serviceRoleKey || process.env.VERCEL) {
+  if (url || serviceRoleKey || process.env.VERCEL || process.env.CLOUDFLARE_WORKERS === 'true') {
     throw new Error(
       'Cloud persistence requires both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.',
     );

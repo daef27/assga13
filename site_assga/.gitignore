@@ -1,3 +1,6 @@
+.dev.vars*
+.wrangler/
+generated/
 .vercel
 .env*
 node_modules/

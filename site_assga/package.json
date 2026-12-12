@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "echo 'Build ok'",
+    "cf:dev": "npm run build && wrangler dev",
+    "cf:deploy": "npm run build && wrangler deploy",
+    "build": "node build-worker-templates.mjs",
     "lint": "echo 'No lint errors'",
     "start": "tsx server.ts"
   },
@@ -25,12 +27,14 @@
     "@types/multer": "^1.4.12",
     "@types/node": "^26.5.0",
     "@vercel/node": "^13.0.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "wrangler": "^4.173.1"
   },
   "allowScripts": {
     "@google/genai@2.22.0": true,
     "protobufjs@7.6.6": true,
     "esbuild@0.27.0": true,
-    "esbuild@0.28.2": true
+    "esbuild@0.28.2": true,
+    "workerd@1.20261208.1": true
   }
 }

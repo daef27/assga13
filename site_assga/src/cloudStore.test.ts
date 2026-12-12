@@ -9,6 +9,7 @@ import {
 const originalUrl = process.env.SUPABASE_URL;
 const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const originalVercel = process.env.VERCEL;
+const originalCloudflareWorkers = process.env.CLOUDFLARE_WORKERS;
 
 afterEach(() => {
   mock.restoreAll();
@@ -18,6 +19,8 @@ afterEach(() => {
   else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
   if (originalVercel === undefined) delete process.env.VERCEL;
   else process.env.VERCEL = originalVercel;
+  if (originalCloudflareWorkers === undefined) delete process.env.CLOUDFLARE_WORKERS;
+  else process.env.CLOUDFLARE_WORKERS = originalCloudflareWorkers;
 });
 
 test('loads the persisted revision and state from Supabase', async () => {
@@ -68,6 +71,15 @@ test('refuses to fall back to local persistence in a Vercel deployment', async (
   delete process.env.SUPABASE_URL;
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   process.env.VERCEL = '1';
+
+  await assert.rejects(loadCloudSnapshot(), /requires both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY/);
+});
+
+test('refuses to fall back to local persistence in a Cloudflare Worker', async () => {
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.VERCEL;
+  process.env.CLOUDFLARE_WORKERS = 'true';
 
   await assert.rejects(loadCloudSnapshot(), /requires both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY/);
 });

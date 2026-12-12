@@ -32,3 +32,18 @@ The repository root contains a Vercel configuration that routes requests to
 environment variables above before deploying. If the Vercel project is instead
 configured with `site_assga` as its Root Directory, its local `vercel.json`
 supports that layout as well.
+
+## Cloudflare Workers deployment
+
+This is a server-rendered Express application, so deploy it as a Worker rather
+than as a static Cloudflare Pages site. Configure the Cloudflare Worker project
+with `site_assga` as its Root Directory and use `npm run cf:deploy` to deploy;
+`npm run cf:dev` starts a local Worker preview. The Wrangler configuration
+precompiles EJS templates for the Worker runtime and serves the `public/`
+directory through Workers Static Assets.
+
+Set `SUPABASE_URL` as a Worker variable and add `SUPABASE_SERVICE_ROLE_KEY`,
+`SESSION_SECRET`, and (if used) `GEMINI_API_KEY` as Worker secrets. Apply the
+Supabase migration described above before deploying. Member photo uploads use
+memory storage in the Worker and are saved to the configured Supabase Storage
+bucket.

@@ -4,6 +4,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import cookieSession from 'cookie-session';
+import ejs from 'ejs';
 import { GoogleGenAI } from '@google/genai';
 import {
   assgaConfig,
@@ -32,13 +33,16 @@ import { ADMIN_PASSWORD, isValidAdminPassword } from './adminAuth.js';
 
 const app = express();
 const PORT = 3000;
-const appDir = path.dirname(fileURLToPath(import.meta.url));
+const isCloudflareWorker = process.env.CLOUDFLARE_WORKERS === 'true';
+const appDir = isCloudflareWorker
+  ? process.cwd()
+  : path.dirname(fileURLToPath(import.meta.url));
 const dataStorePath = process.env.VERCEL
   ? '/tmp/assga-data.json'
   : path.join(appDir, 'data', 'assga-data.json');
 let cloudRevision = 0;
 let persistenceQueue = Promise.resolve();
-const uploadDir = process.env.VERCEL
+const uploadDir = process.env.VERCEL || isCloudflareWorker
   ? '/tmp/assga-uploads'
   : path.join(appDir, 'public', 'imagens', 'uploads');
 
@@ -155,23 +159,34 @@ async function loadPersistedData() {
   applyPersistedPayload(parsed as Record<string, unknown>);
 }
 
-const dataStoreReady = loadPersistedData();
+let dataStoreReady: Promise<void> | undefined;
 
-try {
-  fs.mkdirSync(uploadDir, { recursive: true });
-} catch (error) {
-  console.warn('Upload directory unavailable, falling back to local temp directory.', error);
+function getDataStoreReady(): Promise<void> {
+  dataStoreReady ??= loadPersistedData();
+  return dataStoreReady;
 }
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadDir),
-  filename: (_req, file, cb) => {
-    const safeOriginalName = file.originalname
-      .replace(/\s+/g, '-')
-      .replace(/[^a-zA-Z0-9._-]/g, '');
-    cb(null, `${Date.now()}-${safeOriginalName}`);
-  },
-});
+if (!isCloudflareWorker) {
+  try {
+    fs.mkdirSync(uploadDir, { recursive: true });
+  } catch (error) {
+    console.warn('Upload directory unavailable, falling back to local temp directory.', error);
+  }
+}
+
+function createUploadFilename(originalName: string): string {
+  const safeOriginalName = originalName
+    .replace(/\s+/g, '-')
+    .replace(/[^a-zA-Z0-9._-]/g, '');
+  return `${Date.now()}-${safeOriginalName}`;
+}
+
+const storage = isCloudflareWorker
+  ? multer.memoryStorage()
+  : multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, uploadDir),
+    filename: (_req, file, cb) => cb(null, createUploadFilename(file.originalname)),
+  });
 
 const allowedImageMimeTypes = new Set([
   'image/jpeg',
@@ -208,6 +223,7 @@ app.use(
 // EJS View Engine
 app.set('view engine', 'ejs');
 app.set('views', path.join(appDir, 'views'));
+app.engine('ejs', ejs.renderFile);
 
 // Static files
 const publicDir = path.join(appDir, 'public');
@@ -219,7 +235,7 @@ app.use('/imagens/uploads', express.static(uploadDir));
 app.use('/src/imagens', express.static(path.join(publicDir, 'imagens')));
 
 app.use(async (_req: Request, _res: Response, next) => {
-  await dataStoreReady;
+  await getDataStoreReady();
   next();
 });
 
@@ -271,12 +287,17 @@ async function resolveFotoUrl(
   fotoUrlBody: string | undefined,
 ): Promise<string> {
   if (fotoArquivo) {
+    const filename = isCloudflareWorker
+      ? createUploadFilename(fotoArquivo.originalname)
+      : fotoArquivo.filename;
     if (isCloudPersistenceEnabled()) {
-      const content = await fs.promises.readFile(fotoArquivo.path);
-      const cloudUrl = await saveCloudImage(fotoArquivo.filename, fotoArquivo.mimetype, content);
+      const content = isCloudflareWorker
+        ? fotoArquivo.buffer
+        : await fs.promises.readFile(fotoArquivo.path);
+      const cloudUrl = await saveCloudImage(filename, fotoArquivo.mimetype, content);
       if (cloudUrl) return cloudUrl;
     }
-    return `/imagens/uploads/${fotoArquivo.filename}`;
+    return `/imagens/uploads/${filename}`;
   }
 
   const fallbackUrl = String(fotoUrlBody || '').trim();
@@ -1443,10 +1464,10 @@ app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
   return res.status(500).send('A operação falhou ao acessar ou salvar os dados. Tente novamente.');
 });
 
-// Start the local HTTP server only for non-Vercel environments.
-// On Vercel, the platform invokes the exported app as a serverless function.
-if (!process.env.VERCEL) {
-  void dataStoreReady
+// Start the HTTP server only for standalone Node development.
+// Vercel and Cloudflare invoke the exported app through their adapters.
+if (!process.env.VERCEL && !isCloudflareWorker) {
+  void getDataStoreReady()
     .then(() => {
       app.listen(PORT, '0.0.0.0', () => {
         console.log(`Portal ASSGA running on http://localhost:${PORT}`);
