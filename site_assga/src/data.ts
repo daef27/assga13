@@ -16,6 +16,7 @@ export interface Associado {
   estado: string;
   identidade_surda: string;
   foto_url: string;
+  senha_hash?: string;
 }
 
 export interface Carteirinha {
@@ -51,6 +52,7 @@ export interface MembroDiretoria {
   telefone: string;
   bio: string;
   foto_url: string;
+  ativa?: boolean;
 }
 
 export interface ModalidadeEsportiva {
@@ -140,17 +142,69 @@ export interface ParceiroApoiador {
   ordem: number;
 }
 
+export interface HistoriaMarco {
+  id: number;
+  titulo: string;
+  data: string;
+  descricao: string;
+}
+
+export interface HistoriaConteudo {
+  badge: string;
+  titulo: string;
+  subtitulo: string;
+  origem_titulo: string;
+  paragrafo_1: string;
+  paragrafo_2: string;
+  citacao: string;
+  missao_titulo: string;
+  missao_texto: string;
+  valores: string[];
+  marcos: HistoriaMarco[];
+}
+
+export interface ComprovantePix {
+  id: number;
+  identificador: string;
+  associado_id?: number;
+  associado_nome?: string;
+  mes_referencia: number;
+  ano_referencia: number;
+  valor: number;
+  observacoes?: string;
+  status: 'Pendente' | 'Confirmado' | 'Rejeitado';
+  criado_em: string;
+}
+
+export interface IdentidadeVisualItem {
+  id: number;
+  tipo: 'logo' | 'favicon';
+  nome: string;
+  imagem_url: string;
+  criado_em: string;
+}
+
 export const assgaConfig = {
   nome_associacao: 'ASSGA - Associação dos Surdos de São Gonçalo do Amarante',
   sigla: 'ASSGA',
+  subtitulo_portal: 'Portal dos Surdos',
+  logo_url: '/imagens/Assga_foto.jpg',
+  favicon_url: '/imagens/Assga_foto.jpg',
   cnpj: '57.242.499/0001-60',
   email: 'assgar2019@gmail.com',
   telefone: '(84) 99698-1248',
   whatsapp: '5584996981248',
   chave_pix: 'Polyanabritoflamengobeatriz@gmail.com',
+  tipo_chave_pix: 'E-mail',
+  favorecido_pix: 'ASSGA - Associação de Surdos de São Gonçalo do Amarante',
+  valor_mensalidade: 25.00,
+  qrcode_pix_url: '',
   endereco: 'São Gonçalo do Amarante - RN',
   instagram: 'https://www.instagram.com/assga_2019/',
   youtube: 'https://www.youtube.com/@ASSGAESPORTES',
+  rodape_titulo: 'ASSGA',
+  rodape_descricao: 'Associação dos Surdos de São Gonçalo do Amarante - RN. Fomentando o desporto, cidadania, acessibilidade em LIBRAS e inclusão social.',
+  rodape_copyright: 'ASSGA - Associação dos Surdos de São Gonçalo do Amarante. Todos os direitos reservados.',
 };
 
 export const associados: Associado[] = [
@@ -334,6 +388,7 @@ export const membrosDiretoria: MembroDiretoria[] = [
     telefone: '(84) 99698-1248',
     bio: 'Liderança surda ativa na luta pelos direitos linguísticos, acessibilidade e fortalecimento do desporto de surdos.',
     foto_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
+    ativa: true,
   },
   {
     id: 2,
@@ -345,6 +400,7 @@ export const membrosDiretoria: MembroDiretoria[] = [
     telefone: '(84) 99123-4567',
     bio: 'Coordenadora de projetos comunitários e fomento cultural em LIBRAS.',
     foto_url: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&auto=format&fit=crop&q=80',
+    ativa: true,
   },
   {
     id: 3,
@@ -356,6 +412,7 @@ export const membrosDiretoria: MembroDiretoria[] = [
     telefone: '(84) 98711-2233',
     bio: 'Atleta de futsal para surdos, responsável pelo planejamento de competições e treinos da associação.',
     foto_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80',
+    ativa: true,
   },
   {
     id: 4,
@@ -367,6 +424,7 @@ export const membrosDiretoria: MembroDiretoria[] = [
     telefone: '(84) 98877-6655',
     bio: 'Gestão de documentação, atas e cadastro de associados.',
     foto_url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&auto=format&fit=crop&q=80',
+    ativa: true,
   },
   {
     id: 5,
@@ -378,6 +436,7 @@ export const membrosDiretoria: MembroDiretoria[] = [
     telefone: '(84) 98122-3344',
     bio: 'Responsável pela transparência contábil, prestação de contas e arrecadação de mensalidades.',
     foto_url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80',
+    ativa: true,
   },
 ];
 
@@ -581,3 +640,40 @@ export const noticias: Noticia[] = [
     destaque: true,
   },
 ];
+
+export const historiaConteudo: HistoriaConteudo = {
+  badge: 'Memória e Trajetória',
+  titulo: 'História da ASSGA',
+  subtitulo: 'Associação de Surdos de São Gonçalo do Amarante - RN',
+  origem_titulo: 'Origem e Fundação',
+  paragrafo_1: 'A ASSGA (Associação dos Surdos de São Gonçalo do Amarante) nasceu do anseio coletivo de lideranças surdas e ativistas da comunidade por um espaço próprio de representação, integração social, fomento ao esporte adaptado e valorização da Língua Brasileira de Sinais (LIBRAS).',
+  paragrafo_2: 'Fundada oficialmente com o compromisso de assegurar os direitos linguísticos, culturais e esportivos de pessoas surdas e com deficiência auditiva, a associação tem sido referência no estado do Rio Grande do Norte pela organização de torneios de futsal, eventos de conscientização (como o Setembro Azul) e oficinas acessíveis.',
+  citacao: '"Nada sobre nós, sem nós: O protagonismo da pessoa surda na liderança comunitária, no esporte e na construção de uma sociedade verdadeiramente inclusiva."',
+  missao_titulo: 'Nossa Missão',
+  missao_texto: 'Unir a comunidade surda, promover o desenvolvimento biopsicossocial através do desporto, defender a cidadania e a garantia de acessibilidade comunicacional em todos os setores.',
+  valores: ['Identidade Surda', 'Respeito à LIBRAS', 'Ética e Transparência', 'Inclusão Real'],
+  marcos: [
+    {
+      id: 1,
+      titulo: 'Início dos Encontros e Articulação Esportiva',
+      data: '2019',
+      descricao: 'Primeiras partidas amistosas de futsal entre atletas surdos de São Gonçalo do Amarante e municípios vizinhos, dando início ao movimento de união.',
+    },
+    {
+      id: 2,
+      titulo: 'Fundação Oficial e Registro do Estatuto Social',
+      data: '23 de Julho de 2024',
+      descricao: 'Realização da Assembleia Geral de Fundação, aprovação unânime do Estatuto Social e eleição da primeira Diretoria Executiva.',
+    },
+    {
+      id: 3,
+      titulo: 'Consolidação e Lançamento do Portal Digital',
+      data: '2026',
+      descricao: 'Digitalização dos processos de filiação, carteirinha oficial de sócio com validação QR Code e modernização da gestão institucional.',
+    },
+  ],
+};
+
+export const comprovantesPix: ComprovantePix[] = [];
+
+export const identidadeVisualItens: IdentidadeVisualItem[] = [];

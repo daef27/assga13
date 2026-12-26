@@ -1,8 +1,9 @@
     </main>
 
     <!-- Rodapé -->
+    <% if (typeof activePage !== 'undefined' && activePage === 'home') { %>
     <div class="container mt-5 mb-4">
-        <div class="rounded-4 p-4 shadow-sm" style="background: linear-gradient(135deg, #9bcf3f 0%, #7bbd2e 100%);">
+        <div class="rounded-4 p-4 shadow-sm" style="background: linear-gradient(135deg, #003366 0%, #004aad 100%);">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                 <h5 class="fw-bold text-white mb-0"><i class="fa-solid fa-handshake-angle me-2"></i>Parceiros e Apoiadores</h5>
             </div>
@@ -37,17 +38,24 @@
             </div>
         </div>
     </div>
+    <% } %>
 
     <footer class="footer-assga pt-5 pb-3">
         <div class="container">
             <div class="row g-4">
                 <div class="col-md-4">
-                    <h5 class="text-white fw-bold"><i class="fa-solid fa-handshake-angle text-danger me-2"></i>ASSGA</h5>
-                    <p class="small text-white-50">Associação dos Surdos de São Gonçalo do Amarante - RN. Fomentando o desporto, cidadania, acessibilidade em LIBRAS e inclusão social.</p>
+                    <h5 class="text-white fw-bold"><i class="fa-solid fa-handshake-angle text-danger me-2"></i><%= config.rodape_titulo || config.sigla || 'ASSGA' %></h5>
+                    <p class="small text-white-50"><%= config.rodape_descricao || 'Associação dos Surdos de São Gonçalo do Amarante - RN. Fomentando o desporto, cidadania, acessibilidade em LIBRAS e inclusão social.' %></p>
                     <div class="d-flex gap-3 fs-5 mt-3">
-                        <a href="https://www.instagram.com/assga_2019/" target="_blank" class="text-white"><i class="fa-brands fa-instagram"></i></a>
-                        <a href="https://www.youtube.com/@ASSGAESPORTES" target="_blank" class="text-white"><i class="fa-brands fa-youtube"></i></a>
-                        <a href="https://wa.me/5584996981248" target="_blank" class="text-white"><i class="fa-brands fa-whatsapp"></i></a>
+                        <% if (config.instagram) { %>
+                        <a href="<%= config.instagram %>" target="_blank" rel="noopener" class="text-white"><i class="fa-brands fa-instagram"></i></a>
+                        <% } %>
+                        <% if (config.youtube) { %>
+                        <a href="<%= config.youtube %>" target="_blank" rel="noopener" class="text-white"><i class="fa-brands fa-youtube"></i></a>
+                        <% } %>
+                        <% if (config.whatsapp) { %>
+                        <a href="https://wa.me/<%= config.whatsapp %>" target="_blank" rel="noopener" class="text-white"><i class="fa-brands fa-whatsapp"></i></a>
+                        <% } %>
                     </div>
                 </div>
                 <div class="col-md-4">
@@ -63,15 +71,15 @@
                 </div>
                 <div class="col-md-4">
                     <h6 class="text-white fw-bold">Contato Institucional</h6>
-                    <p class="small mb-1 text-white-50"><i class="fa-solid fa-envelope me-2 text-danger"></i> assgar2019@gmail.com</p>
-                    <p class="small mb-1 text-white-50"><i class="fa-solid fa-phone me-2 text-danger"></i> (84) 99698-1248</p>
-                    <p class="small mb-1 text-white-50"><i class="fa-solid fa-location-dot me-2 text-danger"></i> São Gonçalo do Amarante - RN</p>
-                    <p class="small text-white-50 mt-2">CNPJ: 57.242.499/0001-60</p>
+                    <p class="small mb-1 text-white-50"><i class="fa-solid fa-envelope me-2 text-danger"></i> <%= config.email %></p>
+                    <p class="small mb-1 text-white-50"><i class="fa-solid fa-phone me-2 text-danger"></i> <%= config.telefone %></p>
+                    <p class="small mb-1 text-white-50"><i class="fa-solid fa-location-dot me-2 text-danger"></i> <%= config.endereco %></p>
+                    <p class="small text-white-50 mt-2">CNPJ: <%= config.cnpj %></p>
                 </div>
             </div>
             <hr class="border-secondary my-4">
             <div class="text-center small text-white-50">
-                © <%= new Date().getFullYear() %> ASSGA - Associação dos Surdos de São Gonçalo do Amarante. Todos os direitos reservados.
+                © <%= new Date().getFullYear() %> <%= config.rodape_copyright || 'ASSGA - Associação dos Surdos de São Gonçalo do Amarante. Todos os direitos reservados.' %>
             </div>
         </div>
     </footer>

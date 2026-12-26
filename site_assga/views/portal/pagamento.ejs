@@ -11,17 +11,20 @@
                 <p class="text-secondary">Sua contribuição mensal fortalece as atividades esportivas, culturais e a defesa dos direitos da comunidade surda.</p>
 
                 <div class="bg-light p-4 rounded-4 border mb-4 text-center">
-                    <h6 class="text-muted text-uppercase small fw-bold mb-2">Chave Oficial PIX (E-mail)</h6>
-                    <div class="input-group input-group-lg mb-3">
-                        <input type="text" id="chavePix" class="form-control text-center fw-bold text-primary" value="Polyanabritoflamengobeatriz@gmail.com" readonly>
-                        <button class="btn btn-warning fw-bold px-3" onclick="navigator.clipboard.writeText('Polyanabritoflamengobeatriz@gmail.com'); alert('Chave PIX copiada com sucesso!');">
+                    <h6 class="text-muted text-uppercase small fw-bold mb-2">Chave Oficial PIX (<%= config.tipo_chave_pix || 'E-mail' %>)</h6>
+                    <div class="input-group input-group-lg mb-2">
+                        <input type="text" id="chavePix" class="form-control text-center fw-bold text-primary" value="<%= config.chave_pix %>" readonly>
+                        <button type="button" id="btnCopiarPix" class="btn btn-warning fw-bold px-3" onclick="copiarChavePix()">
                             <i class="fa-solid fa-copy me-1"></i> Copiar
                         </button>
                     </div>
+                    <div id="pixCopyFeedback" class="small text-success fw-bold mb-2 d-none">
+                        <i class="fa-solid fa-circle-check me-1"></i> Chave PIX copiada com sucesso!
+                    </div>
                     <div class="small text-muted">
-                        <div><strong>Favorecido:</strong> ASSGA - Associação de Surdos de São Gonçalo do Amarante</div>
-                        <div><strong>CNPJ:</strong> 57.242.499/0001-60</div>
-                        <div><strong>Valor da Mensalidade Padrão:</strong> R$ 25,00</div>
+                        <div><strong>Favorecido:</strong> <%= config.favorecido_pix || config.nome_associacao %></div>
+                        <div><strong>CNPJ:</strong> <%= config.cnpj %></div>
+                        <div><strong>Valor da Mensalidade Padrão:</strong> R$ <%= Number(config.valor_mensalidade || 25).toFixed(2).replace('.', ',') %></div>
                     </div>
                 </div>
 
@@ -55,7 +58,7 @@
             <div class="card border-0 shadow-sm rounded-4 p-4 text-center mb-4">
                 <h5 class="fw-bold text-primary mb-3"><i class="fa-solid fa-qrcode me-2"></i>QR Code PIX</h5>
                 <div class="bg-white p-3 rounded-3 d-inline-block border shadow-sm mx-auto mb-3">
-                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=Polyanabritoflamengobeatriz@gmail.com" alt="QR Code PIX" class="img-fluid" style="width: 180px; height: 180px;">
+                    <img src="<%= config.qrcode_pix_url ? config.qrcode_pix_url : 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' + encodeURIComponent(config.chave_pix) %>" alt="QR Code PIX" class="img-fluid" style="width: 180px; height: 180px; object-fit: contain;">
                 </div>
                 <p class="small text-muted mb-0">Abra o app do seu banco, escolha <strong>Pagar com PIX</strong> e aponte a câmera para o código acima.</p>
             </div>
@@ -63,12 +66,34 @@
             <div class="card border-0 bg-primary text-white p-4 rounded-4 shadow-sm">
                 <h6 class="fw-bold text-warning mb-2"><i class="fa-solid fa-circle-question me-2"></i>Dúvidas sobre o pagamento?</h6>
                 <p class="small text-light mb-3">Fale diretamente com o departamento financeiro da ASSGA via WhatsApp:</p>
-                <a href="https://wa.me/5584996981248" target="_blank" class="btn btn-success fw-bold w-100">
+                <a href="https://wa.me/<%= config.whatsapp %>" target="_blank" rel="noopener" class="btn btn-success fw-bold w-100">
                     <i class="fa-brands fa-whatsapp me-2"></i> Conversar com a Tesouraria
                 </a>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+function copiarChavePix() {
+    var input = document.getElementById('chavePix');
+    var feedback = document.getElementById('pixCopyFeedback');
+    var btn = document.getElementById('btnCopiarPix');
+    if (!input) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(input.value).catch(function() {});
+    } else {
+        input.select();
+        try { document.execCommand('copy'); } catch (e) {}
+    }
+    if (feedback) feedback.classList.remove('d-none');
+    if (btn) {
+        btn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Copiado!';
+        setTimeout(function() {
+            btn.innerHTML = '<i class="fa-solid fa-copy me-1"></i> Copiar';
+        }, 2500);
+    }
+}
+</script>
 
 <%- include('../layout/footer') %>

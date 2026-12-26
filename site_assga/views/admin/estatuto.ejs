@@ -1,0 +1,210 @@
+<%- include('../layout/header') %>
+
+<div class="container py-2">
+    <%- include('nav_tabs') %>
+
+    <!-- Cabeçalho -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h4 class="fw-bold text-primary mb-1"><i class="fa-solid fa-scale-balanced me-2"></i>Gestão do Estatuto Social</h4>
+                <p class="text-muted small mb-0">Gerencie capítulos e artigos do Estatuto Social da ASSGA.</p>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="/estatuto" target="_blank" class="btn btn-outline-primary rounded-pill px-3 fw-semibold">
+                    <i class="fa-solid fa-up-right-from-square me-1"></i> Ver Estatuto Público
+                </a>
+                <button type="button" class="btn btn-primary fw-bold rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNovoCapitulo">
+                    <i class="fa-solid fa-plus me-1"></i> Novo Capítulo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lista de Capítulos e Artigos -->
+    <% if (capitulos && capitulos.length > 0) { %>
+        <% capitulos.forEach(function(cap) { %>
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 border-bottom pb-3 mb-3">
+                <div>
+                    <span class="badge bg-warning text-dark mb-1">Capítulo <%= cap.numero %></span>
+                    <h5 class="fw-bold text-primary mb-0"><%= cap.titulo %></h5>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-success rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalNovoArtigo-<%= cap.id %>">
+                        <i class="fa-solid fa-plus me-1"></i> Adicionar Artigo
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalEditarCapitulo-<%= cap.id %>">
+                        <i class="fa-solid fa-pen me-1"></i> Editar Capítulo
+                    </button>
+                    <form method="post" action="/admin/estatuto/capitulo/<%= cap.id %>/excluir" class="d-inline" onsubmit="return confirm('Deseja realmente excluir este capítulo e todos os seus artigos?');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                            <i class="fa-solid fa-trash me-1"></i> Excluir
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <% if (cap.artigos && cap.artigos.length > 0) { %>
+                <div class="d-grid gap-3">
+                    <% cap.artigos.forEach(function(art) { %>
+                    <div class="border rounded-3 p-3 bg-light">
+                        <div class="d-flex justify-content-between align-items-start gap-3">
+                            <div class="flex-grow-1">
+                                <h6 class="fw-bold text-dark mb-1">Art. <%= art.numero %>º</h6>
+                                <p class="small text-secondary mb-1"><%= art.texto %></p>
+                                <% if (art.paragrafo_unico) { %>
+                                <div class="small text-muted bg-white p-2 rounded border mt-2">
+                                    <strong>Parágrafo Único:</strong> <%= art.paragrafo_unico %>
+                                </div>
+                                <% } %>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" data-bs-toggle="modal" data-bs-target="#modalEditarArtigo-<%= cap.id %>-<%= art.id %>" title="Editar artigo">
+                                    <i class="fa-solid fa-pen"></i>
+                                </button>
+                                <form method="post" action="/admin/estatuto/capitulo/<%= cap.id %>/artigo/<%= art.id %>/excluir" onsubmit="return confirm('Remover este artigo?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill" title="Excluir artigo">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Modal Editar Artigo -->
+                    <div class="modal fade" id="modalEditarArtigo-<%= cap.id %>-<%= art.id %>" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog modal-lg modal-dialog-centered">
+                            <div class="modal-content border-0 shadow-lg rounded-4">
+                                <div class="modal-header bg-primary text-white border-0 py-3">
+                                    <h5 class="modal-title fw-bold">Editar Artigo <%= art.numero %>º</h5>
+                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                                </div>
+                                <form method="post" action="/admin/estatuto/capitulo/<%= cap.id %>/artigo/<%= art.id %>/editar">
+                                    <div class="modal-body p-4">
+                                        <div class="mb-3">
+                                            <label class="form-label small fw-bold">Número do Artigo *</label>
+                                            <input type="number" name="numero" class="form-control" value="<%= art.numero %>" min="1" required>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label small fw-bold">Texto do Artigo *</label>
+                                            <textarea name="texto" class="form-control" rows="4" required><%= art.texto %></textarea>
+                                        </div>
+                                        <div class="mb-0">
+                                            <label class="form-label small fw-bold">Parágrafo Único (Opcional)</label>
+                                            <textarea name="paragrafo_unico" class="form-control" rows="2"><%= art.paragrafo_unico || '' %></textarea>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer bg-light border-0 py-3">
+                                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                        <button type="submit" class="btn btn-primary fw-bold px-4">Salvar Artigo</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    <% }); %>
+                </div>
+            <% } else { %>
+                <p class="small text-muted mb-0">Nenhum artigo cadastrado neste capítulo ainda.</p>
+            <% } %>
+        </div>
+
+        <!-- Modal Editar Capítulo -->
+        <div class="modal fade" id="modalEditarCapitulo-<%= cap.id %>" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg rounded-4">
+                    <div class="modal-header bg-primary text-white border-0 py-3">
+                        <h5 class="modal-title fw-bold">Editar Capítulo</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                    </div>
+                    <form method="post" action="/admin/estatuto/capitulo/<%= cap.id %>/editar">
+                        <div class="modal-body p-4">
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Número *</label>
+                                <input type="number" name="numero" class="form-control" value="<%= cap.numero %>" min="1" required>
+                            </div>
+                            <div class="mb-0">
+                                <label class="form-label small fw-bold">Título do Capítulo *</label>
+                                <input type="text" name="titulo" class="form-control" value="<%= cap.titulo %>" required>
+                            </div>
+                        </div>
+                        <div class="modal-footer bg-light border-0 py-3">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-primary fw-bold px-4">Salvar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Novo Artigo -->
+        <div class="modal fade" id="modalNovoArtigo-<%= cap.id %>" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg rounded-4">
+                    <div class="modal-header bg-success text-white border-0 py-3">
+                        <h5 class="modal-title fw-bold">Adicionar Artigo — Capítulo <%= cap.numero %></h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                    </div>
+                    <form method="post" action="/admin/estatuto/capitulo/<%= cap.id %>/artigo/novo">
+                        <div class="modal-body p-4">
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Número do Artigo *</label>
+                                <input type="number" name="numero" class="form-control" value="<%= (cap.artigos ? cap.artigos.length : 0) + 1 %>" min="1" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">Texto do Artigo *</label>
+                                <textarea name="texto" class="form-control" rows="4" placeholder="Escreva o texto oficial do artigo..." required></textarea>
+                            </div>
+                            <div class="mb-0">
+                                <label class="form-label small fw-bold">Parágrafo Único (Opcional)</label>
+                                <textarea name="paragrafo_unico" class="form-control" rows="2" placeholder="Opcional..."></textarea>
+                            </div>
+                        </div>
+                        <div class="modal-footer bg-light border-0 py-3">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-success fw-bold px-4">Adicionar Artigo</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <% }); %>
+    <% } else { %>
+        <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+            <i class="fa-solid fa-scale-balanced display-6 mb-3 text-primary opacity-50"></i>
+            <h6 class="fw-bold text-dark">Nenhum capítulo cadastrado no Estatuto</h6>
+            <p class="small text-muted mb-0">Clique em "Novo Capítulo" para começar a estruturar o Estatuto Social.</p>
+        </div>
+    <% } %>
+</div>
+
+<!-- Modal Novo Capítulo -->
+<div class="modal fade" id="modalNovoCapitulo" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-primary text-white border-0 py-3">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-bookmark me-2"></i>Novo Capítulo do Estatuto</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <form method="post" action="/admin/estatuto/capitulo/novo">
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Número do Capítulo *</label>
+                        <input type="number" name="numero" class="form-control" value="<%= (capitulos ? capitulos.length : 0) + 1 %>" min="1" required>
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label small fw-bold">Título *</label>
+                        <input type="text" name="titulo" class="form-control" placeholder="Ex: Da Diretoria e Administração" required>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0 py-3">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary fw-bold px-4">Criar Capítulo</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<%- include('../layout/footer') %>

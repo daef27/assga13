@@ -1,0 +1,213 @@
+<%- include('../layout/header') %>
+
+<div class="container py-2">
+    <%- include('nav_tabs') %>
+
+    <!-- Cabeçalho e Filtros -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h4 class="fw-bold text-primary mb-1"><i class="fa-solid fa-key me-2"></i>Acessos do Portal (CPF e Senha)</h4>
+                <p class="text-muted small mb-0">
+                    Gerencie os logins da Área do Associado (<code>/login</code>).
+                    Com senha: <strong><%= totalComSenha %></strong> | Sem senha: <strong><%= totalSemSenha %></strong>
+                </p>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="/login" target="_blank" rel="noopener" class="btn btn-outline-primary rounded-pill px-3 fw-semibold">
+                    <i class="fa-solid fa-up-right-from-square me-1"></i> Abrir Tela de Login
+                </a>
+                <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNovoAcesso">
+                    <i class="fa-solid fa-plus me-1"></i> Novo Acesso (CPF e Senha)
+                </button>
+            </div>
+        </div>
+
+        <hr class="my-3 opacity-25">
+
+        <form method="get" action="/admin/acessos" class="row g-2 align-items-center">
+            <div class="col-md-6">
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-end-0"><i class="fa-solid fa-search text-muted"></i></span>
+                    <input type="text" name="busca" class="form-control border-start-0" placeholder="Buscar por nome ou CPF..." value="<%= busca || '' %>">
+                </div>
+            </div>
+            <div class="col-md-4">
+                <select name="status_senha" class="form-select">
+                    <option value="">Status da Senha: Todos</option>
+                    <option value="definida" <%= statusSenha === 'definida' ? 'selected' : '' %>>Com senha definida</option>
+                    <option value="sem_senha" <%= statusSenha === 'sem_senha' ? 'selected' : '' %>>Sem senha definida</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-secondary w-100 fw-semibold">Filtrar</button>
+                <% if (busca || statusSenha) { %>
+                <a href="/admin/acessos" class="btn btn-outline-secondary" title="Limpar Filtros"><i class="fa-solid fa-xmark"></i></a>
+                <% } %>
+            </div>
+        </form>
+    </div>
+
+    <!-- Tabela de Acessos -->
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Associado</th>
+                        <th>CPF (Login)</th>
+                        <th>Senha</th>
+                        <th>Status do Associado</th>
+                        <th class="text-end pe-4">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% if (associados && associados.length > 0) { %>
+                        <% associados.forEach(function(s) { %>
+                        <tr>
+                            <td class="ps-4">
+                                <div class="fw-bold text-dark"><%= s.nome %></div>
+                                <div class="small text-muted"><%= s.categoria %></div>
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-primary border font-monospace fs-6 px-2 py-1"><%= s.cpf %></span>
+                            </td>
+                            <td>
+                                <% if (s.senha_hash) { %>
+                                <span class="badge bg-success px-3 py-2"><i class="fa-solid fa-lock me-1"></i> Senha definida</span>
+                                <% } else { %>
+                                <span class="badge bg-warning text-dark px-3 py-2"><i class="fa-solid fa-triangle-exclamation me-1"></i> Sem senha</span>
+                                <% } %>
+                            </td>
+                            <td>
+                                <% if (s.status === 'Ativo') { %>
+                                <span class="badge bg-success">Ativo</span>
+                                <% } else if (s.status === 'Pendente') { %>
+                                <span class="badge bg-warning text-dark">Pendente</span>
+                                <% } else { %>
+                                <span class="badge bg-danger"><%= s.status %></span>
+                                <% } %>
+                            </td>
+                            <td class="text-end pe-4">
+                                <div class="d-inline-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAcesso<%= s.id %>">
+                                        <i class="fa-solid fa-key me-1"></i> <%= s.senha_hash ? 'Alterar CPF/Senha' : 'Definir Senha' %>
+                                    </button>
+                                    <% if (s.senha_hash) { %>
+                                    <form method="post" action="/admin/acessos/<%= s.id %>/remover-senha" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Remover senha (bloquear login)">
+                                            <i class="fa-solid fa-trash"></i>
+                                        </button>
+                                    </form>
+                                    <% } %>
+                                </div>
+                            </td>
+                        </tr>
+
+                        <!-- Modal Editar CPF e Senha -->
+                        <div class="modal fade" id="modalAcesso<%= s.id %>" tabindex="-1" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content border-0 shadow-lg rounded-4">
+                                    <div class="modal-header bg-primary text-white border-0 py-3">
+                                        <h5 class="modal-title fw-bold"><i class="fa-solid fa-key me-2"></i>CPF e Senha — <%= s.nome %></h5>
+                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                                    </div>
+                                    <form method="post" action="/admin/acessos/<%= s.id %>/salvar">
+                                        <div class="modal-body p-4 text-start">
+                                            <div class="mb-3">
+                                                <label class="form-label small fw-bold">CPF (usado para login) *</label>
+                                                <input type="text" name="cpf" class="form-control form-control-lg" value="<%= s.cpf %>" required>
+                                            </div>
+                                            <div class="mb-0">
+                                                <label class="form-label small fw-bold"><%= s.senha_hash ? 'Nova Senha (deixe vazio para manter a atual)' : 'Definir Senha *' %></label>
+                                                <input type="password" name="senha" class="form-control form-control-lg" placeholder="Digite a senha" autocomplete="new-password" <%= s.senha_hash ? '' : 'required' %>>
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer bg-light border-0 py-3">
+                                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                            <button type="submit" class="btn btn-primary fw-bold px-4">Salvar CPF e Senha</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                        <% }); %>
+                    <% } else { %>
+                        <tr>
+                            <td colspan="5" class="text-center py-5 text-muted">
+                                <i class="fa-solid fa-key display-6 mb-3 d-block text-primary opacity-50"></i>
+                                <div class="fw-bold text-dark mb-1">Nenhum acesso encontrado</div>
+                                <div class="small mb-3">Cadastre um associado com CPF e senha para liberar o login na Área do Associado.</div>
+                                <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" data-bs-toggle="modal" data-bs-target="#modalNovoAcesso">
+                                    <i class="fa-solid fa-plus me-1"></i> Novo Acesso (CPF e Senha)
+                                </button>
+                            </td>
+                        </tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Novo Acesso (CPF e Senha) -->
+<div class="modal fade" id="modalNovoAcesso" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-primary text-white border-0 py-3">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-lock me-2"></i>Cadastrar Acesso (CPF e Senha)</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <form method="post" action="/admin/acessos/novo">
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Nome Completo *</label>
+                        <input type="text" name="nome" class="form-control" placeholder="Nome do associado" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">CPF *</label>
+                        <input type="text" name="cpf" class="form-control" placeholder="000.000.000-00" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Senha *</label>
+                        <input type="password" name="senha" class="form-control" placeholder="Defina a senha de login" autocomplete="new-password" required>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">Telefone / WhatsApp</label>
+                            <input type="text" name="telefone" class="form-control" placeholder="(84) 99999-9999">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">Categoria</label>
+                            <select name="categoria" class="form-select">
+                                <option value="Sócio Atleta">Sócio Atleta</option>
+                                <option value="Sócio Efetivo">Sócio Efetivo</option>
+                                <option value="Sócio Colaborador">Sócio Colaborador</option>
+                            </select>
+                        </div>
+                        <div class="col-12 mt-2">
+                            <label class="form-label small fw-bold">Tipo Sanguíneo</label>
+                            <select name="tipo_sanguineo" class="form-select">
+                                <option value="">Sem / Não informado</option>
+                                <option value="O+">O+</option>
+                                <option value="O-">O-</option>
+                                <option value="A+">A+</option>
+                                <option value="A-">A-</option>
+                                <option value="B+">B+</option>
+                                <option value="B-">B-</option>
+                                <option value="AB+">AB+</option>
+                                <option value="AB-">AB-</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0 py-3">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary fw-bold px-4">Cadastrar Acesso</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<%- include('../layout/footer') %>

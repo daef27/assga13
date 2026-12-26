@@ -1,0 +1,129 @@
+<%- include('../layout/header') %>
+
+<div class="container py-2">
+    <%- include('nav_tabs') %>
+
+    <!-- Cabeçalho -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h4 class="fw-bold text-primary mb-1"><i class="fa-solid fa-book-open me-2"></i>Gestão da História da ASSGA</h4>
+                <p class="text-muted small mb-0">Edite os textos institucionais, missão, valores e a linha do tempo exibidos na página pública de História.</p>
+            </div>
+            <a href="/historia" target="_blank" class="btn btn-outline-primary rounded-pill px-3 fw-semibold">
+                <i class="fa-solid fa-up-right-from-square me-1"></i> Ver Página Pública
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Formulário Principal -->
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white h-100">
+                <h5 class="fw-bold text-primary mb-3"><i class="fa-solid fa-pen-to-square me-2"></i>Texto Principal & Missão</h5>
+                <form method="post" action="/admin/historia/salvar">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Selo (Badge)</label>
+                            <input type="text" name="badge" class="form-control" value="<%= historia.badge %>" required>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold">Título Principal *</label>
+                            <input type="text" name="titulo" class="form-control" value="<%= historia.titulo %>" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Subtítulo</label>
+                            <input type="text" name="subtitulo" class="form-control" value="<%= historia.subtitulo %>">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Título da Seção de Origem</label>
+                            <input type="text" name="origem_titulo" class="form-control" value="<%= historia.origem_titulo %>" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Primeiro Parágrafo *</label>
+                            <textarea name="paragrafo_1" class="form-control" rows="4" required><%= historia.paragrafo_1 %></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Segundo Parágrafo</label>
+                            <textarea name="paragrafo_2" class="form-control" rows="4"><%= historia.paragrafo_2 || '' %></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Citação em Destaque</label>
+                            <textarea name="citacao" class="form-control" rows="2"><%= historia.citacao || '' %></textarea>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold">Título da Missão</label>
+                            <input type="text" name="missao_titulo" class="form-control" value="<%= historia.missao_titulo %>" required>
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label small fw-bold">Valores (separados por vírgula)</label>
+                            <input type="text" name="valores" class="form-control" value="<%= (historia.valores || []).join(', ') %>" placeholder="Identidade Surda, Respeito à LIBRAS, Inclusão Real">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Texto da Missão</label>
+                            <textarea name="missao_texto" class="form-control" rows="3" required><%= historia.missao_texto %></textarea>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 text-end">
+                        <button type="submit" class="btn btn-primary fw-bold rounded-pill px-4">
+                            <i class="fa-solid fa-floppy-disk me-2"></i>Salvar Alterações
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Linha do Tempo e Marcos -->
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4">
+                <h5 class="fw-bold text-primary mb-3"><i class="fa-solid fa-plus-circle me-2"></i>Adicionar Marco Histórico</h5>
+                <form method="post" action="/admin/historia/marco/novo">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Título do Marco *</label>
+                        <input type="text" name="titulo" class="form-control" placeholder="Ex: Fundação Oficial da ASSGA" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Data / Ano *</label>
+                        <input type="text" name="data" class="form-control" placeholder="Ex: 23 de Julho de 2024" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Descrição *</label>
+                        <textarea name="descricao" class="form-control" rows="3" placeholder="Descreva esse acontecimento..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-success fw-bold rounded-pill w-100">
+                        <i class="fa-solid fa-timeline me-1"></i> Adicionar à Linha do Tempo
+                    </button>
+                </form>
+            </div>
+
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+                <h5 class="fw-bold text-primary mb-3"><i class="fa-solid fa-timeline me-2"></i>Marcos Cadastrados (<%= (historia.marcos || []).length %>)</h5>
+                <% if (historia.marcos && historia.marcos.length > 0) { %>
+                <div class="d-grid gap-3">
+                    <% historia.marcos.forEach(function(marco) { %>
+                    <div class="border rounded-3 p-3 bg-light">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <div>
+                                <span class="badge bg-primary mb-1"><%= marco.data %></span>
+                                <h6 class="fw-bold text-dark mb-1"><%= marco.titulo %></h6>
+                            </div>
+                            <form method="post" action="/admin/historia/marco/<%= marco.id %>/excluir" onsubmit="return confirm('Remover este marco da linha do tempo?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill" title="Excluir marco">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </form>
+                        </div>
+                        <p class="small text-muted mb-0"><%= marco.descricao %></p>
+                    </div>
+                    <% }); %>
+                </div>
+                <% } else { %>
+                <p class="small text-muted mb-0">Nenhum marco cadastrado.</p>
+                <% } %>
+            </div>
+        </div>
+    </div>
+</div>
+
+<%- include('../layout/footer') %>

@@ -98,11 +98,19 @@
                                 <% } %>
                             </td>
                             <td class="text-end pe-4">
-                                <form method="post" action="/admin/mensalidades/<%= m.id %>/excluir" class="d-inline" onsubmit="return confirm('Deseja realmente excluir esta mensalidade?');">
-                                    <button type="submit" class="btn btn-sm btn-danger fw-bold px-3" title="Excluir Mensalidade">
-                                        <i class="fa-solid fa-trash me-1"></i> Delete
-                                    </button>
-                                </form>
+                                <div class="d-inline-flex gap-1">
+                                    <form method="post" action="/admin/mensalidades/<%= m.id %>/status" class="d-inline">
+                                        <input type="hidden" name="novoStatus" value="<%= m.status === 'Pago' ? 'Pendente' : 'Pago' %>">
+                                        <button type="submit" class="btn btn-sm <%= m.status === 'Pago' ? 'btn-outline-warning text-dark' : 'btn-outline-success' %> fw-semibold" title="<%= m.status === 'Pago' ? 'Voltar para Pendente' : 'Dar Baixa (Pago)' %>">
+                                            <i class="fa-solid <%= m.status === 'Pago' ? 'fa-clock' : 'fa-check' %>"></i>
+                                        </button>
+                                    </form>
+                                    <form method="post" action="/admin/mensalidades/<%= m.id %>/excluir" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-danger fw-bold px-3" title="Excluir Mensalidade">
+                                            <i class="fa-solid fa-trash me-1"></i> Delete
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                             <td class="fw-bold <%= m.status === 'Pago' ? 'text-success' : 'text-danger' %>">
                                 R$ <%= Number(m.valor).toFixed(2).replace('.', ',') %>
@@ -136,6 +144,7 @@
             </div>
             <form method="post" action="/admin/mensalidades/novo">
                 <div class="modal-body p-4">
+                    <% if (typeof associados !== 'undefined' && associados.length > 0) { %>
                     <div class="mb-3">
                         <label class="form-label small fw-bold">Selecione o Associado *</label>
                         <select name="associado_id" class="form-select" required>
@@ -184,10 +193,21 @@
                         <label class="form-label small fw-bold">Observações / Código da Transação</label>
                         <input type="text" name="observacoes" class="form-control" placeholder="Opcional">
                     </div>
+                    <% } else { %>
+                    <div class="text-center py-3">
+                        <i class="fa-solid fa-user-plus display-6 text-success mb-2 d-block"></i>
+                        <p class="small text-muted mb-3">Nenhum associado cadastrado ainda. Cadastre um associado primeiro para lançar mensalidades.</p>
+                        <a href="/admin/associados/novo" class="btn btn-success fw-bold rounded-pill px-4">
+                            <i class="fa-solid fa-user-plus me-1"></i> Cadastrar Associado
+                        </a>
+                    </div>
+                    <% } %>
                 </div>
                 <div class="modal-footer bg-light border-0 py-3">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <% if (typeof associados !== 'undefined' && associados.length > 0) { %>
                     <button type="submit" class="btn btn-success fw-bold px-4">Salvar Lançamento</button>
+                    <% } %>
                 </div>
             </form>
         </div>

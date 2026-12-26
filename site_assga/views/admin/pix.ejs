@@ -1,0 +1,324 @@
+<%- include('../layout/header') %>
+
+<div class="container py-2">
+    <%- include('nav_tabs') %>
+
+    <!-- Cabeçalho -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h4 class="fw-bold text-primary mb-1"><i class="fa-brands fa-pix me-2 text-success"></i>Gestão Oficial do PIX e Comprovantes</h4>
+                <p class="text-muted small mb-0">Edite a chave PIX oficial exibida no portal e confira os comprovantes enviados pelos associados.</p>
+            </div>
+            <a href="/pagamento" target="_blank" rel="noopener" class="btn btn-outline-primary rounded-pill px-3 fw-semibold">
+                <i class="fa-solid fa-up-right-from-square me-1"></i> Ver Página PIX Pública
+            </a>
+        </div>
+    </div>
+
+    <!-- Configuração Oficial do PIX + Prévia -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white h-100">
+                <h5 class="fw-bold text-primary mb-3"><i class="fa-solid fa-sliders me-2"></i>Dados Oficiais de Recebimento PIX</h5>
+                <form method="post" action="/admin/pix/config" enctype="multipart/form-data">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Tipo da Chave PIX *</label>
+                            <select name="tipo_chave_pix" class="form-select" required>
+                                <option value="E-mail" <%= (pixConfig.tipo_chave_pix || 'E-mail') === 'E-mail' ? 'selected' : '' %>>E-mail</option>
+                                <option value="CNPJ" <%= pixConfig.tipo_chave_pix === 'CNPJ' ? 'selected' : '' %>>CNPJ</option>
+                                <option value="CPF" <%= pixConfig.tipo_chave_pix === 'CPF' ? 'selected' : '' %>>CPF</option>
+                                <option value="Telefone" <%= pixConfig.tipo_chave_pix === 'Telefone' ? 'selected' : '' %>>Telefone</option>
+                                <option value="Chave Aleatória" <%= pixConfig.tipo_chave_pix === 'Chave Aleatória' ? 'selected' : '' %>>Chave Aleatória</option>
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold">Chave PIX Oficial *</label>
+                            <input type="text" name="chave_pix" class="form-control fw-semibold" required value="<%= pixConfig.chave_pix %>">
+                        </div>
+
+                        <div class="col-md-8">
+                            <label class="form-label small fw-bold">Favorecido / Titular da Conta *</label>
+                            <input type="text" name="favorecido_pix" class="form-control" required value="<%= pixConfig.favorecido_pix || pixConfig.nome_associacao %>">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">CNPJ *</label>
+                            <input type="text" name="cnpj" class="form-control" required value="<%= pixConfig.cnpj %>">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Valor Padrão da Mensalidade (R$) *</label>
+                            <input type="number" step="0.50" min="1" name="valor_mensalidade" class="form-control" required value="<%= Number(pixConfig.valor_mensalidade || 25).toFixed(2) %>">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">WhatsApp da Tesouraria (com 55 + DDD)</label>
+                            <input type="text" name="whatsapp" class="form-control" placeholder="5584996981248" value="<%= pixConfig.whatsapp %>">
+                        </div>
+
+                        <div class="col-md-7">
+                            <label class="form-label small fw-bold">URL Personalizada do QR Code (opcional)</label>
+                            <input type="text" name="qrcode_pix_url" class="form-control" placeholder="Deixe vazio para gerar QR automático pela chave PIX" value="<%= pixConfig.qrcode_pix_url || '' %>">
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold">Ou Enviar Imagem do QR Code</label>
+                            <input type="file" name="qrcode_imagem" class="form-control" accept="image/*">
+                        </div>
+
+                        <% if (pixConfig.qrcode_pix_url) { %>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="remover_qrcode" value="1" id="removerQrcode">
+                                <label class="form-check-label small text-muted" for="removerQrcode">
+                                    Remover imagem personalizada e voltar para o QR Code automático gerado pela Chave PIX
+                                </label>
+                            </div>
+                        </div>
+                        <% } %>
+                    </div>
+
+                    <div class="mt-4 d-flex justify-content-end">
+                        <button type="submit" class="btn btn-primary fw-bold px-4 rounded-pill">
+                            <i class="fa-solid fa-floppy-disk me-1"></i> Salvar Configurações PIX
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white h-100 text-center d-flex flex-column justify-content-between">
+                <div>
+                    <span class="badge bg-success px-3 py-2 rounded-pill fw-bold text-uppercase mb-3">
+                        <i class="fa-solid fa-eye me-1"></i> Prévia Pública (/pagamento)
+                    </span>
+                    <div class="bg-light p-3 rounded-4 border mb-3">
+                        <div class="small text-muted text-uppercase fw-bold">Chave Oficial PIX (<%= pixConfig.tipo_chave_pix || 'E-mail' %>)</div>
+                        <div class="fw-bold text-primary text-break mt-1"><%= pixConfig.chave_pix %></div>
+                        <hr class="my-2 opacity-25">
+                        <div class="small text-muted">
+                            <div><strong>Favorecido:</strong> <%= pixConfig.favorecido_pix || pixConfig.nome_associacao %></div>
+                            <div><strong>CNPJ:</strong> <%= pixConfig.cnpj %></div>
+                            <div><strong>Valor Padrão:</strong> R$ <%= Number(pixConfig.valor_mensalidade || 25).toFixed(2).replace('.', ',') %></div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-3 rounded-3 d-inline-block border shadow-sm mb-2">
+                        <img src="<%= pixConfig.qrcode_pix_url ? pixConfig.qrcode_pix_url : 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=' + encodeURIComponent(pixConfig.chave_pix) %>" alt="Prévia QR Code PIX" class="img-fluid" style="width: 160px; height: 160px; object-fit: contain;">
+                    </div>
+                    <p class="small text-muted mb-0">
+                        <%= pixConfig.qrcode_pix_url ? 'Usando imagem personalizada de QR Code.' : 'QR Code gerado automaticamente com a Chave PIX oficial.' %>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lista de Comprovantes Recebidos -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <div>
+                <h5 class="fw-bold text-primary mb-1"><i class="fa-solid fa-receipt me-2"></i>Comprovantes PIX Enviados</h5>
+                <p class="text-muted small mb-0">Registros enviados pelo formulário da página de Pagamento PIX ou cadastrados aqui. Total: <strong><%= allComprovantesCount %></strong></p>
+            </div>
+            <button type="button" class="btn btn-success fw-bold rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNovoPix">
+                <i class="fa-solid fa-plus me-1"></i> Novo Comprovante PIX
+            </button>
+        </div>
+
+        <form method="get" action="/admin/pix" class="row g-2 align-items-center">
+            <div class="col-md-6">
+                <div class="input-group">
+                    <span class="input-group-text bg-light border-end-0"><i class="fa-solid fa-search text-muted"></i></span>
+                    <input type="text" name="busca" class="form-control border-start-0" placeholder="Buscar por nome, matrícula ou código da transação..." value="<%= busca || '' %>">
+                </div>
+            </div>
+            <div class="col-md-4">
+                <select name="status" class="form-select">
+                    <option value="">Status: Todos</option>
+                    <option value="Pendente" <%= statusFiltro === 'Pendente' ? 'selected' : '' %>>Apenas Pendentes</option>
+                    <option value="Confirmado" <%= statusFiltro === 'Confirmado' ? 'selected' : '' %>>Apenas Confirmados</option>
+                    <option value="Rejeitado" <%= statusFiltro === 'Rejeitado' ? 'selected' : '' %>>Apenas Rejeitados</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-secondary w-100 fw-semibold">Filtrar</button>
+                <% if (statusFiltro || busca) { %>
+                <a href="/admin/pix" class="btn btn-outline-secondary" title="Limpar Filtros"><i class="fa-solid fa-xmark"></i></a>
+                <% } %>
+            </div>
+        </form>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Identificador / Associado</th>
+                        <th>Referência</th>
+                        <th>Valor</th>
+                        <th>Código / Observações</th>
+                        <th>Enviado em</th>
+                        <th>Status</th>
+                        <th class="text-end pe-4">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% if (comprovantes && comprovantes.length > 0) { %>
+                        <% comprovantes.forEach(function(c) { %>
+                        <tr>
+                            <td class="ps-4">
+                                <div class="fw-bold text-dark"><%= c.associado_nome || c.identificador %></div>
+                                <% if (c.associado_nome && c.identificador !== c.associado_nome) { %>
+                                <div class="small text-muted font-monospace">Informado: <%= c.identificador %></div>
+                                <% } %>
+                                <% if (!c.associado_id) { %>
+                                <span class="badge bg-light text-secondary border mt-1">Conferência manual</span>
+                                <% } %>
+                            </td>
+                            <td class="font-monospace fw-semibold">
+                                <%= String(c.mes_referencia).padStart(2, '0') %>/<%= c.ano_referencia %>
+                            </td>
+                            <td class="fw-bold text-primary">
+                                R$ <%= Number(c.valor).toFixed(2).replace('.', ',') %>
+                            </td>
+                            <td style="max-width: 260px;">
+                                <% if (c.observacoes) { %>
+                                <div class="small text-dark" style="white-space: pre-wrap;"><%= c.observacoes %></div>
+                                <% } else { %>
+                                <span class="small text-muted">—</span>
+                                <% } %>
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-secondary border">
+                                    <%= new Date(c.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) %>
+                                </span>
+                            </td>
+                            <td>
+                                <% if (c.status === 'Confirmado') { %>
+                                <span class="badge bg-success px-3 py-2"><i class="fa-solid fa-check me-1"></i> Confirmado</span>
+                                <% } else if (c.status === 'Rejeitado') { %>
+                                <span class="badge bg-danger px-3 py-2"><i class="fa-solid fa-xmark me-1"></i> Rejeitado</span>
+                                <% } else { %>
+                                <span class="badge bg-warning text-dark px-3 py-2"><i class="fa-solid fa-clock me-1"></i> Pendente</span>
+                                <% } %>
+                            </td>
+                            <td class="text-end pe-4">
+                                <div class="d-inline-flex flex-wrap gap-1 justify-content-end align-items-center">
+                                    <% if (c.status !== 'Confirmado') { %>
+                                    <form method="post" action="/admin/pix/<%= c.id %>/status" class="d-inline-flex gap-1 align-items-center">
+                                        <input type="hidden" name="status" value="Confirmado">
+                                        <% if (!c.associado_id && associados && associados.length > 0) { %>
+                                        <select name="associado_id" class="form-select form-select-sm" style="max-width: 150px;" title="Vincular Associado (opcional)">
+                                            <option value="">Sem vínculo</option>
+                                            <% associados.forEach(function(s) { %>
+                                            <option value="<%= s.id %>"><%= s.matricula %> - <%= s.nome %></option>
+                                            <% }); %>
+                                        </select>
+                                        <% } %>
+                                        <button type="submit" class="btn btn-sm btn-success fw-semibold" title="Confirmar Pagamento">
+                                            <i class="fa-solid fa-check"></i> Confirmar
+                                        </button>
+                                    </form>
+                                    <% } %>
+
+                                    <% if (c.status !== 'Rejeitado') { %>
+                                    <form method="post" action="/admin/pix/<%= c.id %>/status" class="d-inline">
+                                        <input type="hidden" name="status" value="Rejeitado">
+                                        <button type="submit" class="btn btn-sm btn-outline-warning fw-semibold" title="Marcar como Rejeitado">
+                                            <i class="fa-solid fa-ban"></i>
+                                        </button>
+                                    </form>
+                                    <% } %>
+
+                                    <form method="post" action="/admin/pix/<%= c.id %>/excluir" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Excluir Comprovante">
+                                            <i class="fa-solid fa-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        <% }); %>
+                    <% } else { %>
+                        <tr>
+                            <td colspan="7" class="text-center py-5 text-muted">
+                                <i class="fa-brands fa-pix display-6 mb-3 d-block text-primary opacity-50"></i>
+                                <div class="fw-bold text-dark mb-1">Nenhum comprovante PIX encontrado</div>
+                                <div class="small">Quando um associado ou visitante enviar um comprovante na página PIX, ele aparecerá aqui.</div>
+                            </td>
+                        </tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Novo Comprovante PIX -->
+<div class="modal fade" id="modalNovoPix" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-success text-white border-0 py-3">
+                <h5 class="modal-title fw-bold"><i class="fa-brands fa-pix me-2"></i>Cadastrar Comprovante PIX</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <form method="post" action="/admin/pix/novo">
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Vincular Associado (opcional)</label>
+                        <select name="associado_id" class="form-select">
+                            <option value="">Sem vínculo (usar identificador abaixo)</option>
+                            <% if (associados && associados.length > 0) { %>
+                                <% associados.forEach(function(s) { %>
+                                <option value="<%= s.id %>"><%= s.matricula %> - <%= s.nome %></option>
+                                <% }); %>
+                            <% } %>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Nome / Matrícula / Identificador</label>
+                        <input type="text" name="identificador" class="form-control" placeholder="Ex: Carlos Eduardo ou ASG-2024-001">
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-4">
+                            <label class="form-label small fw-bold">Mês *</label>
+                            <select name="mes_referencia" class="form-select" required>
+                                <% for (let m = 1; m <= 12; m++) { %>
+                                <option value="<%= m %>" <%= m === 9 ? 'selected' : '' %>>Mês <%= String(m).padStart(2, '0') %></option>
+                                <% } %>
+                            </select>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-bold">Ano *</label>
+                            <input type="number" name="ano_referencia" class="form-control" value="2026" required>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-bold">Valor (R$) *</label>
+                            <input type="number" step="0.50" name="valor" class="form-control" value="<%= Number(pixConfig.valor_mensalidade || 25).toFixed(2) %>" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Status Inicial</label>
+                        <select name="status" class="form-select">
+                            <option value="Confirmado">Confirmado</option>
+                            <option value="Pendente">Pendente</option>
+                            <option value="Rejeitado">Rejeitado</option>
+                        </select>
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label small fw-bold">Código da Transação / Observações</label>
+                        <textarea name="observacoes" class="form-control" rows="2" placeholder="Opcional"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0 py-3">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success fw-bold px-4">Cadastrar Comprovante</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<%- include('../layout/footer') %>

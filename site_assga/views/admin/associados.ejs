@@ -193,15 +193,33 @@
                                                     <label class="form-label small fw-bold">Validade Carteirinha</label>
                                                     <input type="date" name="validade_carteirinha" class="form-control" value="<%= s.validade_carteirinha %>">
                                                 </div>
-                                                <div class="col-md-6">
+                                                <div class="col-md-4">
+                                                    <label class="form-label small fw-bold">Tipo Sanguíneo</label>
+                                                    <select name="tipo_sanguineo" class="form-select">
+                                                        <option value="" <%= !s.tipo_sanguineo ? 'selected' : '' %>>Sem / Não informado</option>
+                                                        <option value="O+" <%= s.tipo_sanguineo === 'O+' ? 'selected' : '' %>>O+</option>
+                                                        <option value="O-" <%= s.tipo_sanguineo === 'O-' ? 'selected' : '' %>>O-</option>
+                                                        <option value="A+" <%= s.tipo_sanguineo === 'A+' ? 'selected' : '' %>>A+</option>
+                                                        <option value="A-" <%= s.tipo_sanguineo === 'A-' ? 'selected' : '' %>>A-</option>
+                                                        <option value="B+" <%= s.tipo_sanguineo === 'B+' ? 'selected' : '' %>>B+</option>
+                                                        <option value="B-" <%= s.tipo_sanguineo === 'B-' ? 'selected' : '' %>>B-</option>
+                                                        <option value="AB+" <%= s.tipo_sanguineo === 'AB+' ? 'selected' : '' %>>AB+</option>
+                                                        <option value="AB-" <%= s.tipo_sanguineo === 'AB-' ? 'selected' : '' %>>AB-</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-4">
                                                     <label class="form-label small fw-bold">Cidade</label>
                                                     <input type="text" name="cidade" class="form-control" value="<%= s.cidade %>">
                                                 </div>
-                                                <div class="col-md-6">
+                                                <div class="col-md-4">
                                                     <label class="form-label small fw-bold">URL da Foto</label>
                                                     <input type="url" name="foto_url" class="form-control" value="<%= s.foto_url %>" placeholder="https://... ou deixe vazio para manter a atual">
                                                 </div>
-                                                <div class="col-md-12">
+                                                <div class="col-md-6">
+                                                    <label class="form-label small fw-bold">Nova Senha de Acesso (opcional)</label>
+                                                    <input type="password" name="senha" class="form-control" placeholder="Deixe vazio para manter a atual" autocomplete="new-password">
+                                                </div>
+                                                <div class="col-md-6">
                                                     <label class="form-label small fw-bold">Enviar Foto do Associado</label>
                                                     <input type="file" name="foto" class="form-control" accept="image/*">
                                                     <div class="form-text">Se selecionar uma imagem, ela substituirá a URL anterior.</div>

@@ -10,10 +10,13 @@
                 <h4 class="fw-bold text-primary mb-1"><i class="fa-solid fa-id-card-clip me-2"></i>Gestão de Carteirinhas Digitais e QR Code</h4>
                 <p class="text-muted small mb-0">Controle de emissão, validade da anuidade e validação eletrônica da ASSGA.</p>
             </div>
-            <div>
-                <a href="/carteirinha" target="_blank" class="btn btn-outline-primary rounded-pill px-3 fw-bold">
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="/carteirinha" target="_blank" rel="noopener" class="btn btn-outline-primary rounded-pill px-3 fw-bold">
                     <i class="fa-solid fa-eye me-1"></i> Modelo de Impressão
                 </a>
+                <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNovaCarteirinha">
+                    <i class="fa-solid fa-plus me-1"></i> Nova Carteirinha
+                </button>
             </div>
         </div>
     </div>
@@ -72,11 +75,18 @@
                                 </form>
                             </td>
                             <td class="text-end pe-4">
-                                <form method="post" action="/admin/carteirinhas/<%= c.id %>/excluir" class="d-inline" onsubmit="return confirm('Deseja realmente excluir esta carteirinha?');">
-                                    <button type="submit" class="btn btn-sm btn-danger fw-bold px-3" title="Excluir Carteirinha">
-                                        <i class="fa-solid fa-trash me-1"></i> Delete
-                                    </button>
-                                </form>
+                                <div class="d-inline-flex gap-1">
+                                    <form method="post" action="/admin/carteirinhas/<%= c.id %>/renovar" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-success fw-semibold" title="Renovar +1 ano">
+                                            <i class="fa-solid fa-rotate"></i>
+                                        </button>
+                                    </form>
+                                    <form method="post" action="/admin/carteirinhas/<%= c.id %>/excluir" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-danger fw-bold px-3" title="Excluir Carteirinha">
+                                            <i class="fa-solid fa-trash me-1"></i> Delete
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                         <% }); %>
@@ -89,6 +99,62 @@
                     <% } %>
                 </tbody>
             </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Nova Carteirinha -->
+<div class="modal fade" id="modalNovaCarteirinha" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-primary text-white border-0 py-3">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-id-card me-2"></i>Cadastrar Nova Carteirinha</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <form method="post" action="/admin/carteirinhas/novo">
+                <div class="modal-body p-4">
+                    <% if (typeof associados !== 'undefined' && associados.length > 0) { %>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Associado *</label>
+                        <select name="associado_id" class="form-select" required>
+                            <% associados.forEach(function(s) { %>
+                            <option value="<%= s.id %>"><%= s.matricula %> - <%= s.nome %></option>
+                            <% }); %>
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">Validade *</label>
+                            <input type="date" name="data_validade" class="form-control" value="2026-12-31" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">Via (opcional)</label>
+                            <input type="number" min="1" name="via" class="form-control" placeholder="Automático">
+                        </div>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="ativa" id="novaCartAtiva" checked>
+                        <label class="form-check-label small fw-bold" for="novaCartAtiva">
+                            Emitir já ativa para validação via QR Code
+                        </label>
+                    </div>
+                    <% } else { %>
+                    <div class="text-center py-3">
+                        <i class="fa-solid fa-user-plus display-6 text-primary mb-2 d-block"></i>
+                        <p class="small text-muted mb-3">Nenhum associado cadastrado ainda. Cadastre um associado primeiro para emitir a carteirinha.</p>
+                        <a href="/admin/associados/novo" class="btn btn-primary fw-bold rounded-pill px-4">
+                            <i class="fa-solid fa-user-plus me-1"></i> Cadastrar Associado
+                        </a>
+                    </div>
+                    <% } %>
+                </div>
+                <div class="modal-footer bg-light border-0 py-3">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <% if (typeof associados !== 'undefined' && associados.length > 0) { %>
+                    <button type="submit" class="btn btn-primary fw-bold px-4">Cadastrar Carteirinha</button>
+                    <% } %>
+                </div>
+            </form>
         </div>
     </div>
 </div>

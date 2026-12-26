@@ -111,7 +111,9 @@
                 <div class="d-flex justify-content-between align-items-center my-auto px-1" style="font-size: 10px;">
                     <div>
                         <div><strong>Data Nasc:</strong> <%= associado.data_nascimento.split('-').reverse().join('/') %></div>
-                        <div><strong>Tipo Sanguíneo:</strong> <%= associado.tipo_sanguineo || "O+" %></div>
+                        <% if (associado.tipo_sanguineo) { %>
+                        <div><strong>Tipo Sanguíneo:</strong> <%= associado.tipo_sanguineo %></div>
+                        <% } %>
                         <div><strong>Filiação:</strong> <%= associado.data_filiacao.split('-').reverse().join('/') %></div>
                         <div><strong>Via:</strong> <%= carteirinha.via %>ª Via</div>
                     </div>

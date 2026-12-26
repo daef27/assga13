@@ -1,0 +1,215 @@
+<%- include('../layout/header') %>
+
+<div class="container py-2">
+    <%- include('nav_tabs') %>
+
+    <!-- Cabeçalho -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h4 class="fw-bold text-primary mb-1"><i class="fa-solid fa-user-tie me-2"></i>Gestão da Diretoria Executiva</h4>
+                <p class="text-muted small mb-0">Gerencie os dirigentes, cargos, gestão e contatos exibidos na página pública de Diretoria. Total: <strong><%= membros.length %></strong></p>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="/diretoria" target="_blank" class="btn btn-outline-primary rounded-pill px-3 fw-semibold">
+                    <i class="fa-solid fa-up-right-from-square me-1"></i> Ver Diretoria Pública
+                </a>
+                <button type="button" class="btn btn-primary fw-bold rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNovoMembro">
+                    <i class="fa-solid fa-user-plus me-1"></i> Novo Membro
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cards de Membros -->
+    <div class="row g-4 mb-4">
+        <% if (membros && membros.length > 0) { %>
+            <% membros.forEach(function(m) { %>
+            <div class="col-md-6 col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4 h-100 overflow-hidden bg-white">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <img src="<%= m.foto_url || '/imagens/avatar-padrao.jpg' %>" alt="<%= m.nome %>" class="rounded-circle border border-2 border-warning shadow-sm" style="width: 64px; height: 64px; object-fit: cover;">
+                            <div>
+                                <span class="badge text-dark mb-1" style="background-color: <%= m.ativa !== false ? '#00FF7F' : '#C0C0C0' %>;"><%= m.cargo %></span>
+                                <h6 class="fw-bold text-dark mb-0"><%= m.nome %></h6>
+                                <small class="text-muted">Gestão <%= m.gestao %> • Ordem <%= m.ordem %></small>
+                            </div>
+                        </div>
+
+                        <% if (m.bio) { %>
+                        <p class="small text-secondary mb-3"><%= m.bio %></p>
+                        <% } %>
+
+                        <div class="small text-muted mb-3 mt-auto">
+                            <% if (m.email) { %>
+                            <div><i class="fa-solid fa-envelope text-primary me-2"></i><%= m.email %></div>
+                            <% } %>
+                            <% if (m.telefone) { %>
+                            <div class="mt-1"><i class="fa-solid fa-phone text-success me-2"></i><%= m.telefone %></div>
+                            <% } %>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center gap-2 pt-3 border-top">
+                            <form method="post" action="/admin/diretoria/<%= m.id %>/toggle" class="d-inline">
+                                <button type="submit" class="btn btn-sm rounded-pill px-3 fw-bold border-0 text-dark" style="background-color: <%= m.ativa !== false ? '#00FF7F' : '#C0C0C0' %>;" title="Alternar Ativa / Inativa">
+                                    <i class="fa-solid <%= m.ativa !== false ? 'fa-circle-check' : 'fa-circle-pause' %> me-1"></i>
+                                    <%= m.ativa !== false ? 'Ativa' : 'Inativa' %>
+                                </button>
+                            </form>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalEditarMembro-<%= m.id %>">
+                                    <i class="fa-solid fa-pen me-1"></i> Editar
+                                </button>
+                                <form method="post" action="/admin/diretoria/<%= m.id %>/excluir" class="d-inline" onsubmit="return confirm('Remover este membro da diretoria?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                                        <i class="fa-solid fa-trash me-1"></i> Excluir
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Editar Membro -->
+            <div class="modal fade" id="modalEditarMembro-<%= m.id %>" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-lg modal-dialog-centered">
+                    <div class="modal-content border-0 shadow-lg rounded-4">
+                        <div class="modal-header bg-primary text-white border-0 py-3">
+                            <h5 class="modal-title fw-bold">Editar Membro da Diretoria</h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                        </div>
+                        <form method="post" action="/admin/diretoria/<%= m.id %>/editar" enctype="multipart/form-data">
+                            <div class="modal-body p-4">
+                                <div class="row g-3">
+                                    <div class="col-md-7">
+                                        <label class="form-label small fw-bold">Nome Completo *</label>
+                                        <input type="text" name="nome" class="form-control" value="<%= m.nome %>" required>
+                                    </div>
+                                    <div class="col-md-5">
+                                        <label class="form-label small fw-bold">Cargo *</label>
+                                        <input type="text" name="cargo" class="form-control" value="<%= m.cargo %>" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold">Gestão</label>
+                                        <input type="text" name="gestao" class="form-control" value="<%= m.gestao %>">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold">Ordem de Exibição</label>
+                                        <input type="number" name="ordem" class="form-control" value="<%= m.ordem %>" min="1">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold">Telefone / WhatsApp</label>
+                                        <input type="text" name="telefone" class="form-control" value="<%= m.telefone %>">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold">E-mail</label>
+                                        <input type="email" name="email" class="form-control" value="<%= m.email %>">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold">Nova Foto (Upload)</label>
+                                        <input type="file" name="foto" class="form-control" accept="image/*">
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label small fw-bold">URL da Foto</label>
+                                        <input type="text" name="foto_url" class="form-control" value="<%= m.foto_url %>">
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label small fw-bold">Biografia / Atribuições</label>
+                                        <textarea name="bio" class="form-control" rows="3"><%= m.bio %></textarea>
+                                    </div>
+                                    <div class="col-12">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="ativa" id="membroAtiva-<%= m.id %>" <%= m.ativa !== false ? 'checked' : '' %>>
+                                            <label class="form-check-label small fw-bold" for="membroAtiva-<%= m.id %>">Ativa (#00FF7F) / desmarcado: Inativa (#C0C0C0)</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="modal-footer bg-light border-0 py-3">
+                                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                <button type="submit" class="btn btn-primary fw-bold px-4">Salvar Alterações</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <% }); %>
+        <% } else { %>
+            <div class="col-12">
+                <div class="card border-0 shadow-sm rounded-4 p-5 text-center bg-white">
+                    <i class="fa-solid fa-user-tie display-6 mb-3 text-primary opacity-50"></i>
+                    <h6 class="fw-bold text-dark">Nenhum membro na diretoria</h6>
+                    <p class="small text-muted mb-0">Clique em "Novo Membro" para adicionar dirigentes da ASSGA.</p>
+                </div>
+            </div>
+        <% } %>
+    </div>
+</div>
+
+<!-- Modal Novo Membro -->
+<div class="modal fade" id="modalNovoMembro" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-primary text-white border-0 py-3">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-user-plus me-2"></i>Novo Membro da Diretoria</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <form method="post" action="/admin/diretoria/novo" enctype="multipart/form-data">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-7">
+                            <label class="form-label small fw-bold">Nome Completo *</label>
+                            <input type="text" name="nome" class="form-control" required>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold">Cargo *</label>
+                            <input type="text" name="cargo" class="form-control" placeholder="Ex: Presidente, Secretário..." required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Gestão</label>
+                            <input type="text" name="gestao" class="form-control" value="2024-2028">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Ordem</label>
+                            <input type="number" name="ordem" class="form-control" value="<%= (membros ? membros.length : 0) + 1 %>" min="1">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Telefone / WhatsApp</label>
+                            <input type="text" name="telefone" class="form-control" placeholder="(84) 99999-0000">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">E-mail</label>
+                            <input type="email" name="email" class="form-control" placeholder="email@assga.org">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Enviar Foto (Upload)</label>
+                            <input type="file" name="foto" class="form-control" accept="image/*">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Ou URL da Foto (Opcional)</label>
+                            <input type="text" name="foto_url" class="form-control" placeholder="https://... ou /imagens/avatar-padrao.jpg">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Biografia / Atribuições</label>
+                            <textarea name="bio" class="form-control" rows="3" placeholder="Breve descrição da atuação na ASSGA..."></textarea>
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="ativa" id="novoMembroAtiva" checked>
+                                <label class="form-check-label small fw-bold" for="novoMembroAtiva">Ativa (#00FF7F) / desmarcado: Inativa (#C0C0C0)</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-0 py-3">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary fw-bold px-4">Cadastrar Membro</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<%- include('../layout/footer') %>

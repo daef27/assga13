@@ -62,5 +62,57 @@
                 <span class="badge <%= activeAdminTab === 'eventos' ? 'bg-white text-primary' : 'bg-dark' %> ms-1"><%= totalEventos %></span>
             </a>
         </li>
+        <li class="nav-item">
+            <a class="nav-link <%= activeAdminTab === 'contatos' ? 'active bg-primary' : 'bg-light text-dark' %> fw-semibold rounded-pill px-3 py-2" href="/admin/contatos" style="<%= activeAdminTab === 'contatos' ? 'background: #0d3d8f; border: 1px solid #0d3d8f; color: #fff;' : 'background-color: #ffffff; color: #111111; border: 1px solid #d9d9d9;' %>">
+                <i class="fa-solid fa-envelope-open-text me-1"></i> Contatos
+                <span class="badge <%= activeAdminTab === 'contatos' ? 'bg-white text-primary' : 'bg-dark' %> ms-1"><%= typeof totalContatos !== 'undefined' ? totalContatos : 0 %></span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <%= activeAdminTab === 'voluntarios' ? 'active bg-primary' : 'bg-light text-dark' %> fw-semibold rounded-pill px-3 py-2" href="/admin/voluntarios" style="<%= activeAdminTab === 'voluntarios' ? 'background: #0d3d8f; border: 1px solid #0d3d8f; color: #fff;' : 'background-color: #ffffff; color: #111111; border: 1px solid #d9d9d9;' %>">
+                <i class="fa-solid fa-handshake-angle me-1"></i> Voluntários
+                <span class="badge <%= activeAdminTab === 'voluntarios' ? 'bg-white text-primary' : 'bg-dark' %> ms-1"><%= typeof totalVoluntarios !== 'undefined' ? totalVoluntarios : 0 %></span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <%= activeAdminTab === 'historia' ? 'active bg-primary' : 'bg-light text-dark' %> fw-semibold rounded-pill px-3 py-2" href="/admin/historia" style="<%= activeAdminTab === 'historia' ? 'background: #0d3d8f; border: 1px solid #0d3d8f; color: #fff;' : 'background-color: #ffffff; color: #111111; border: 1px solid #d9d9d9;' %>">
+                <i class="fa-solid fa-book-open me-1"></i> História
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <%= activeAdminTab === 'estatuto' ? 'active bg-primary' : 'bg-light text-dark' %> fw-semibold rounded-pill px-3 py-2" href="/admin/estatuto" style="<%= activeAdminTab === 'estatuto' ? 'background: #0d3d8f; border: 1px solid #0d3d8f; color: #fff;' : 'background-color: #ffffff; color: #111111; border: 1px solid #d9d9d9;' %>">
+                <i class="fa-solid fa-scale-balanced me-1"></i> Estatuto
+                <span class="badge <%= activeAdminTab === 'estatuto' ? 'bg-white text-primary' : 'bg-dark' %> ms-1"><%= typeof totalCapitulosEstatuto !== 'undefined' ? totalCapitulosEstatuto : 0 %></span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <%= activeAdminTab === 'diretoria' ? 'active bg-primary' : 'bg-light text-dark' %> fw-semibold rounded-pill px-3 py-2" href="/admin/diretoria" style="<%= activeAdminTab === 'diretoria' ? 'background: #0d3d8f; border: 1px solid #0d3d8f; color: #fff;' : 'background-color: #ffffff; color: #111111; border: 1px solid #d9d9d9;' %>">
+                <i class="fa-solid fa-user-tie me-1"></i> Diretoria
+                <span class="badge <%= activeAdminTab === 'diretoria' ? 'bg-white text-primary' : 'bg-dark' %> ms-1"><%= typeof totalDiretoria !== 'undefined' ? totalDiretoria : 0 %></span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <%= activeAdminTab === 'esportes' ? 'active bg-primary' : 'bg-light text-dark' %> fw-semibold rounded-pill px-3 py-2" href="/admin/esportes" style="<%= activeAdminTab === 'esportes' ? 'background: #0d3d8f; border: 1px solid #0d3d8f; color: #fff;' : 'background-color: #ffffff; color: #111111; border: 1px solid #d9d9d9;' %>">
+                <i class="fa-solid fa-futbol me-1"></i> Esportes
+                <span class="badge <%= activeAdminTab === 'esportes' ? 'bg-white text-primary' : 'bg-dark' %> ms-1"><%= typeof totalEsportes !== 'undefined' ? totalEsportes : 0 %></span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <%= activeAdminTab === 'pix' ? 'active bg-primary' : 'bg-light text-dark' %> fw-semibold rounded-pill px-3 py-2" href="/admin/pix" style="<%= activeAdminTab === 'pix' ? 'background: #0d3d8f; border: 1px solid #0d3d8f; color: #fff;' : 'background-color: #ffffff; color: #111111; border: 1px solid #d9d9d9;' %>">
+                <i class="fa-brands fa-pix me-1"></i> PIX
+                <span class="badge <%= activeAdminTab === 'pix' ? 'bg-white text-primary' : 'bg-dark' %> ms-1"><%= typeof totalComprovantesPix !== 'undefined' ? totalComprovantesPix : 0 %></span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <%= activeAdminTab === 'layout' ? 'active bg-primary' : 'bg-light text-dark' %> fw-semibold rounded-pill px-3 py-2" href="/admin/layout" style="<%= activeAdminTab === 'layout' ? 'background: #0d3d8f; border: 1px solid #0d3d8f; color: #fff;' : 'background-color: #ffffff; color: #111111; border: 1px solid #d9d9d9;' %>">
+                <i class="fa-solid fa-icons me-1"></i> Logo, Favicon & Layout
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link <%= activeAdminTab === 'acessos' ? 'active bg-primary' : 'bg-light text-dark' %> fw-semibold rounded-pill px-3 py-2" href="/admin/acessos" style="<%= activeAdminTab === 'acessos' ? 'background: #0d3d8f; border: 1px solid #0d3d8f; color: #fff;' : 'background-color: #ffffff; color: #111111; border: 1px solid #d9d9d9;' %>">
+                <i class="fa-solid fa-key me-1"></i> CPF & Senha
+                <span class="badge <%= activeAdminTab === 'acessos' ? 'bg-white text-primary' : 'bg-dark' %> ms-1"><%= typeof totalAcessosComSenha !== 'undefined' ? totalAcessosComSenha : 0 %></span>
+            </a>
+        </li>
     </ul>
 </div>

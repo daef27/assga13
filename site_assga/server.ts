@@ -2,9 +2,9 @@ import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
 import multer from 'multer';
 import cookieSession from 'cookie-session';
-import ejs from 'ejs';
 import { GoogleGenAI } from '@google/genai';
 import {
   assgaConfig,
@@ -20,6 +20,9 @@ import {
   contatos,
   voluntarios,
   parceirosApoiadores,
+  historiaConteudo,
+  comprovantesPix,
+  identidadeVisualItens,
   Associado,
   Mensalidade
 } from './src/data.js';
@@ -32,17 +35,15 @@ import {
 import { ADMIN_PASSWORD, isValidAdminPassword } from './adminAuth.js';
 
 const app = express();
-const PORT = 3000;
-const isCloudflareWorker = process.env.CLOUDFLARE_WORKERS === 'true';
-const appDir = isCloudflareWorker
-  ? process.cwd()
-  : path.dirname(fileURLToPath(import.meta.url));
+app.set('trust proxy', 1);
+const PORT = Number(process.env.PORT) || 3000;
+const appDir = path.dirname(fileURLToPath(import.meta.url));
 const dataStorePath = process.env.VERCEL
   ? '/tmp/assga-data.json'
   : path.join(appDir, 'data', 'assga-data.json');
 let cloudRevision = 0;
 let persistenceQueue = Promise.resolve();
-const uploadDir = process.env.VERCEL || isCloudflareWorker
+const uploadDir = process.env.VERCEL
   ? '/tmp/assga-uploads'
   : path.join(appDir, 'public', 'imagens', 'uploads');
 
@@ -52,14 +53,7 @@ const memoryDataStore = new Map<string, unknown>([
   ['eventos', eventos],
   ['diretoria', membrosDiretoria],
   ['estatuto', capitulosEstatuto],
-  ['historia', {
-    id: 1,
-    titulo: 'Nossa História',
-    subtitulo: 'Conheça a trajetória da ASSGA, desde sua fundação até os dias atuais.',
-    data: 'Fundada em 2019 / Registro em 2024',
-    imagem: '/imagens/Assga_foto.jpg',
-    texto: 'A ASSGA - Associação dos Surdos foi fundada com o objetivo de promover o esporte, a integração social e os direitos linguísticos em LIBRAS.',
-  }],
+  ['historia', historiaConteudo],
   ['slider', [
     { imagem: '/imagens/foto1.jpg', texto: 'ASSGA - Associação Desportiva' },
     { imagem: '/imagens/foto2.jpg', texto: 'Esporte e integração da ASSGA' },
@@ -78,6 +72,13 @@ function getPersistedPayload() {
     contatos,
     voluntarios,
     parceirosApoiadores,
+    membrosDiretoria,
+    modalidades,
+    capitulosEstatuto,
+    historiaConteudo,
+    assgaConfig,
+    comprovantesPix,
+    identidadeVisualItens,
     apiData: Object.fromEntries(memoryDataStore),
   };
 }
@@ -94,11 +95,36 @@ function applyPersistedPayload(parsed: Record<string, unknown>) {
   if (Array.isArray(parsed.parceirosApoiadores)) {
     parceirosApoiadores.splice(0, parceirosApoiadores.length, ...parsed.parceirosApoiadores);
   }
+  if (Array.isArray(parsed.membrosDiretoria)) {
+    membrosDiretoria.splice(0, membrosDiretoria.length, ...parsed.membrosDiretoria);
+  }
+  if (Array.isArray(parsed.modalidades)) {
+    modalidades.splice(0, modalidades.length, ...parsed.modalidades);
+  }
+  if (Array.isArray(parsed.capitulosEstatuto)) {
+    capitulosEstatuto.splice(0, capitulosEstatuto.length, ...parsed.capitulosEstatuto);
+  }
+  if (parsed.historiaConteudo && typeof parsed.historiaConteudo === 'object' && !Array.isArray(parsed.historiaConteudo)) {
+    Object.assign(historiaConteudo, parsed.historiaConteudo);
+  }
+  if (parsed.assgaConfig && typeof parsed.assgaConfig === 'object' && !Array.isArray(parsed.assgaConfig)) {
+    Object.assign(assgaConfig, parsed.assgaConfig);
+  }
+  if (Array.isArray(parsed.comprovantesPix)) {
+    comprovantesPix.splice(0, comprovantesPix.length, ...parsed.comprovantesPix);
+  }
+  if (Array.isArray(parsed.identidadeVisualItens)) {
+    identidadeVisualItens.splice(0, identidadeVisualItens.length, ...parsed.identidadeVisualItens);
+  }
   if (parsed.apiData && typeof parsed.apiData === 'object' && !Array.isArray(parsed.apiData)) {
     for (const [collection, data] of Object.entries(parsed.apiData)) {
       memoryDataStore.set(collection, data);
     }
   }
+  memoryDataStore.set('config', assgaConfig);
+  memoryDataStore.set('diretoria', membrosDiretoria);
+  memoryDataStore.set('estatuto', capitulosEstatuto);
+  memoryDataStore.set('historia', historiaConteudo);
 }
 
 async function persistDataStore() {
@@ -159,40 +185,32 @@ async function loadPersistedData() {
   applyPersistedPayload(parsed as Record<string, unknown>);
 }
 
-let dataStoreReady: Promise<void> | undefined;
+const dataStoreReady = loadPersistedData();
 
-function getDataStoreReady(): Promise<void> {
-  dataStoreReady ??= loadPersistedData();
-  return dataStoreReady;
+try {
+  fs.mkdirSync(uploadDir, { recursive: true });
+} catch (error) {
+  console.warn('Upload directory unavailable, falling back to local temp directory.', error);
 }
 
-if (!isCloudflareWorker) {
-  try {
-    fs.mkdirSync(uploadDir, { recursive: true });
-  } catch (error) {
-    console.warn('Upload directory unavailable, falling back to local temp directory.', error);
-  }
-}
-
-function createUploadFilename(originalName: string): string {
-  const safeOriginalName = originalName
-    .replace(/\s+/g, '-')
-    .replace(/[^a-zA-Z0-9._-]/g, '');
-  return `${Date.now()}-${safeOriginalName}`;
-}
-
-const storage = isCloudflareWorker
-  ? multer.memoryStorage()
-  : multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, uploadDir),
-    filename: (_req, file, cb) => cb(null, createUploadFilename(file.originalname)),
-  });
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, uploadDir),
+  filename: (_req, file, cb) => {
+    const safeOriginalName = file.originalname
+      .replace(/\s+/g, '-')
+      .replace(/[^a-zA-Z0-9._-]/g, '');
+    cb(null, `${Date.now()}-${safeOriginalName}`);
+  },
+});
 
 const allowedImageMimeTypes = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
   'image/gif',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+  'image/svg+xml',
 ]);
 
 const upload = multer({
@@ -223,7 +241,6 @@ app.use(
 // EJS View Engine
 app.set('view engine', 'ejs');
 app.set('views', path.join(appDir, 'views'));
-app.engine('ejs', ejs.renderFile);
 
 // Static files
 const publicDir = path.join(appDir, 'public');
@@ -235,7 +252,7 @@ app.use('/imagens/uploads', express.static(uploadDir));
 app.use('/src/imagens', express.static(path.join(publicDir, 'imagens')));
 
 app.use(async (_req: Request, _res: Response, next) => {
-  await getDataStoreReady();
+  await dataStoreReady;
   next();
 });
 
@@ -246,6 +263,14 @@ app.use((req: Request, res: Response, next) => {
   res.locals.user = loggedUser;
   res.locals.config = assgaConfig;
   res.locals.parceirosApoiadores = parceirosApoiadores;
+  res.locals.totalContatos = contatos.length;
+  res.locals.totalVoluntarios = voluntarios.length;
+  res.locals.totalDiretoria = membrosDiretoria.length;
+  res.locals.totalEsportes = modalidades.length;
+  res.locals.totalCapitulosEstatuto = capitulosEstatuto.length;
+  res.locals.totalComprovantesPix = comprovantesPix.length;
+  res.locals.totalPixPendentes = comprovantesPix.filter(p => p.status === 'Pendente').length;
+  res.locals.totalAcessosComSenha = associados.filter(a => Boolean(a.senha_hash)).length;
   res.locals.messages = req.session?.messages || [];
   req.session!.messages = [];
   res.locals.hostUrl = `${req.protocol}://${req.get('host')}`;
@@ -287,17 +312,12 @@ async function resolveFotoUrl(
   fotoUrlBody: string | undefined,
 ): Promise<string> {
   if (fotoArquivo) {
-    const filename = isCloudflareWorker
-      ? createUploadFilename(fotoArquivo.originalname)
-      : fotoArquivo.filename;
     if (isCloudPersistenceEnabled()) {
-      const content = isCloudflareWorker
-        ? fotoArquivo.buffer
-        : await fs.promises.readFile(fotoArquivo.path);
-      const cloudUrl = await saveCloudImage(filename, fotoArquivo.mimetype, content);
+      const content = await fs.promises.readFile(fotoArquivo.path);
+      const cloudUrl = await saveCloudImage(fotoArquivo.filename, fotoArquivo.mimetype, content);
       if (cloudUrl) return cloudUrl;
     }
-    return `/imagens/uploads/${filename}`;
+    return `/imagens/uploads/${fotoArquivo.filename}`;
   }
 
   const fallbackUrl = String(fotoUrlBody || '').trim();
@@ -306,6 +326,36 @@ async function resolveFotoUrl(
   }
 
   return 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80';
+}
+
+function hashAssociadoSenha(senha: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(senha, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyAssociadoSenha(senha: string, storedHash: string): boolean {
+  const parts = String(storedHash || '').split(':');
+  if (parts.length !== 2) return false;
+  const [salt, keyHex] = parts;
+  if (!salt || !keyHex) return false;
+  const derived = crypto.scryptSync(senha, salt, 64);
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+function findAssociadoPorCpf(cpf: string): Associado | undefined {
+  const valor = String(cpf || '').trim();
+  if (!valor) return undefined;
+
+  const valorLower = valor.toLowerCase();
+  const valorDigits = valor.replace(/\D/g, '');
+
+  return associados.find(a =>
+    a.cpf.toLowerCase() === valorLower ||
+    (valorDigits.length === 11 && a.cpf.replace(/\D/g, '') === valorDigits)
+  );
 }
 
 function findAssociadoPorIdentificador(identificador: string): Associado | undefined {
@@ -343,6 +393,7 @@ app.get('/historia', (req: Request, res: Response) => {
   res.render('portal/historia', {
     title: 'Nossa História - ASSGA',
     activePage: 'historia',
+    historia: historiaConteudo,
   });
 });
 
@@ -392,10 +443,11 @@ app.get('/estatuto', (req: Request, res: Response) => {
 
 // 4. Diretoria
 app.get('/diretoria', (req: Request, res: Response) => {
+  const membrosOrdenados = [...membrosDiretoria].sort((a, b) => a.ordem - b.ordem);
   res.render('portal/diretoria', {
     title: 'Diretoria Executiva - ASSGA',
     activePage: 'diretoria',
-    membros: membrosDiretoria,
+    membros: membrosOrdenados,
   });
 });
 
@@ -404,7 +456,7 @@ app.get('/esportiva', (req: Request, res: Response) => {
   res.render('portal/esportiva', {
     title: 'Departamento Esportivo - ASSGA',
     activePage: 'esportiva',
-    modalidades,
+    modalidades: modalidades.filter(m => m.ativa !== false),
   });
 });
 
@@ -483,32 +535,58 @@ app.get('/pagamento', (req: Request, res: Response) => {
   });
 });
 
-app.post('/pagamento', (req: Request, res: Response) => {
+app.post('/pagamento', async (req: Request, res: Response) => {
   const { identificador, mes_referencia, observacoes } = req.body;
-  
-  // Find associado if matches matricula or cpf
-  const cleanId = String(identificador || '').trim().toLowerCase();
-  const foundAssoc = associados.find(
-    a => a.matricula.toLowerCase() === cleanId || a.cpf.replace(/\D/g, '') === cleanId.replace(/\D/g, '') || a.nome.toLowerCase().includes(cleanId)
-  );
+  const identificadorLimpo = String(identificador || '').trim();
+  const cleanId = identificadorLimpo.toLowerCase();
+  const cleanDigits = cleanId.replace(/\D/g, '');
+  const mesRef = Number(mes_referencia) || 9;
+  const valorPadrao = Number(assgaConfig.valor_mensalidade) || 25.00;
+  const obsTexto = observacoes ? String(observacoes).trim() : undefined;
+
+  // Find associado if matches matricula, cpf, or name
+  const foundAssoc = cleanId
+    ? associados.find(
+        a =>
+          a.matricula.toLowerCase() === cleanId ||
+          (cleanDigits.length >= 7 && a.cpf.replace(/\D/g, '') === cleanDigits) ||
+          a.nome.toLowerCase().includes(cleanId)
+      )
+    : undefined;
+
+  const baseId = Date.now();
+  comprovantesPix.unshift({
+    id: baseId,
+    identificador: identificadorLimpo || 'Não informado',
+    associado_id: foundAssoc?.id,
+    associado_nome: foundAssoc?.nome,
+    mes_referencia: mesRef,
+    ano_referencia: 2026,
+    valor: valorPadrao,
+    observacoes: obsTexto,
+    status: foundAssoc ? 'Confirmado' : 'Pendente',
+    criado_em: new Date().toISOString(),
+  });
 
   if (foundAssoc) {
     mensalidades.unshift({
-      id: Date.now(),
+      id: baseId + 1,
       associado_id: foundAssoc.id,
-      mes_referencia: Number(mes_referencia) || 9,
+      mes_referencia: mesRef,
       ano_referencia: 2026,
-      valor: 25.00,
+      valor: valorPadrao,
       data_pagamento: new Date().toISOString().split('T')[0],
       status: 'Pago',
       metodo: 'PIX',
-      observacoes: observacoes ? String(observacoes) : undefined,
+      observacoes: obsTexto,
     });
+    await persistDataStore();
     addFlash(req, `Comprovante registrado com sucesso para ${foundAssoc.nome}! Mensalidade confirmada.`, 'success');
     if (res.locals.user) {
       return res.redirect('/area-associado');
     }
   } else {
+    await persistDataStore();
     addFlash(req, 'Comprovante recebido pela tesouraria da ASSGA para conferência manual.', 'success');
   }
 
@@ -528,20 +606,46 @@ app.get('/login', (req: Request, res: Response) => {
 });
 
 app.post('/login', (req: Request, res: Response) => {
-  const idRaw = String(req.body.identificador || '').trim();
-  const user = findAssociadoPorIdentificador(idRaw);
+  const cpfRaw = asSingleString(req.body.cpf).trim();
+  const senhaRaw = asSingleString(req.body.senha);
 
-  if (user) {
-    req.session!.userId = user.id;
-    addFlash(req, `Bem-vindo(a), ${user.nome}!`, 'success');
-    return res.redirect('/area-associado');
+  if (!cpfRaw || !senhaRaw) {
+    return res.render('portal/login', {
+      title: 'Área do Associado - Login - ASSGA',
+      activePage: 'login',
+      error: 'Informe seu CPF e sua senha para acessar o painel.',
+    });
   }
 
-  res.render('portal/login', {
-    title: 'Área do Associado - Login - ASSGA',
-    activePage: 'login',
-    error: 'Matrícula ou CPF não localizado em nosso cadastro. Verifique e tente novamente.',
-  });
+  const user = findAssociadoPorCpf(cpfRaw);
+
+  if (!user) {
+    return res.render('portal/login', {
+      title: 'Área do Associado - Login - ASSGA',
+      activePage: 'login',
+      error: 'CPF ou senha inválidos. Verifique e tente novamente.',
+    });
+  }
+
+  if (!user.senha_hash) {
+    return res.render('portal/login', {
+      title: 'Área do Associado - Login - ASSGA',
+      activePage: 'login',
+      error: 'Sua senha ainda não foi definida. Fale com a secretaria da ASSGA.',
+    });
+  }
+
+  if (!verifyAssociadoSenha(senhaRaw, user.senha_hash)) {
+    return res.render('portal/login', {
+      title: 'Área do Associado - Login - ASSGA',
+      activePage: 'login',
+      error: 'CPF ou senha inválidos. Verifique e tente novamente.',
+    });
+  }
+
+  req.session!.userId = user.id;
+  addFlash(req, `Bem-vindo(a), ${user.nome}!`, 'success');
+  return res.redirect('/area-associado');
 });
 
 // 10. Logout
@@ -553,7 +657,7 @@ app.get('/logout', (req: Request, res: Response) => {
 // 11. Área do Associado
 app.get('/area-associado', (req: Request, res: Response) => {
   if (!res.locals.user) {
-    addFlash(req, 'Por favor, informe sua matrícula ou CPF para acessar o painel.', 'warning');
+    addFlash(req, 'Por favor, informe seu CPF e senha para acessar o painel.', 'warning');
     return res.redirect('/login');
   }
 
@@ -671,6 +775,8 @@ app.get('/admin', (req: Request, res: Response) => {
     totalMensalidades: mensalidades.length,
     totalCarteirinhas: carteirinhas.length,
     totalEventos: eventos.length,
+    totalContatos: contatos.length,
+    totalVoluntarios: voluntarios.length,
     stats: {
       totalSocios: associados.length,
       sociosAtivos,
@@ -680,9 +786,18 @@ app.get('/admin', (req: Request, res: Response) => {
       mensalidadesPendentes,
       totalArrecadado,
       totalEventos: eventos.length,
+      totalContatos: contatos.length,
+      totalVoluntarios: voluntarios.length,
+      totalDiretoria: membrosDiretoria.length,
+      totalEsportes: modalidades.length,
+      totalCapitulosEstatuto: capitulosEstatuto.length,
+      totalComprovantesPix: comprovantesPix.length,
+      totalPixPendentes: comprovantesPix.filter(p => p.status === 'Pendente').length,
     },
     ultimosAssociados: associados.slice(0, 6),
     ultimasMensalidades: mensalidades.slice(0, 6),
+    ultimosContatos: contatos.slice(0, 5),
+    ultimosVoluntarios: voluntarios.slice(0, 5),
     associadosMap: getAssociadosMap(),
   });
 });
@@ -764,13 +879,19 @@ app.post('/admin/associados/novo', upload.single('foto'), async (req: Request, r
     validade_carteirinha,
     cidade,
     foto_url,
+    senha,
   } = req.body;
 
   const fotoUrlFinal = await resolveFotoUrl(req.file, foto_url);
+  const senhaLimpa = asSingleString(senha);
 
   const novoId = Date.now();
   const matriculaSeq = String(associados.length + 1).padStart(3, '0');
   const novaMatricula = `ASG-2026-${matriculaSeq}`;
+
+  const tiposSanguineosValidos = new Set(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
+  const tipoSanguineoLimpo = String(tipo_sanguineo || '').trim().toUpperCase();
+  const tipoSanguineoFinal = tiposSanguineosValidos.has(tipoSanguineoLimpo) ? tipoSanguineoLimpo : '';
 
   const novoAssociado: Associado = {
     id: novoId,
@@ -783,13 +904,14 @@ app.post('/admin/associados/novo', upload.single('foto'), async (req: Request, r
     email: String(email || '').trim(),
     telefone: String(telefone || '').trim(),
     identidade_surda: String(identidade_surda || 'Surdo(a)'),
-    tipo_sanguineo: String(tipo_sanguineo || 'O+'),
+    tipo_sanguineo: tipoSanguineoFinal,
     data_filiacao: new Date().toISOString().split('T')[0],
     status: 'Ativo',
     validade_carteirinha: String(validade_carteirinha || '2026-12-31'),
     cidade: String(cidade || 'São Gonçalo do Amarante'),
     estado: 'RN',
     foto_url: fotoUrlFinal,
+    senha_hash: senhaLimpa ? hashAssociadoSenha(senhaLimpa) : undefined,
   };
 
   associados.unshift(novoAssociado);
@@ -829,10 +951,19 @@ app.post('/admin/associados/:id/editar', upload.single('foto'), async (req: Requ
     assoc.telefone = req.body.telefone || assoc.telefone;
     assoc.categoria = req.body.categoria || assoc.categoria;
     assoc.identidade_surda = req.body.identidade_surda || assoc.identidade_surda;
+    if (req.body.tipo_sanguineo !== undefined) {
+      const tiposSanguineosValidos = new Set(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
+      const tipoLimpo = asSingleString(req.body.tipo_sanguineo).trim().toUpperCase();
+      assoc.tipo_sanguineo = tiposSanguineosValidos.has(tipoLimpo) ? tipoLimpo : '';
+    }
     assoc.validade_carteirinha = req.body.validade_carteirinha || assoc.validade_carteirinha;
     assoc.cidade = req.body.cidade || assoc.cidade;
     assoc.status = req.body.status || assoc.status;
     assoc.foto_url = await resolveFotoUrl(req.file, req.body.foto_url || assoc.foto_url);
+    const novaSenha = asSingleString(req.body.senha);
+    if (novaSenha) {
+      assoc.senha_hash = hashAssociadoSenha(novaSenha);
+    }
 
     // Atualiza validade da carteirinha também
     const cart = carteirinhas.find(c => c.associado_id === id);
@@ -1018,8 +1149,45 @@ app.get('/admin/carteirinhas', (req: Request, res: Response) => {
     totalCarteirinhas: carteirinhas.length,
     totalEventos: eventos.length,
     carteirinhas,
+    associados,
     associadosMap: getAssociadosMap(),
   });
+});
+
+// Cadastrar / Emitir Nova Carteirinha no Admin
+app.post('/admin/carteirinhas/novo', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const assocId = Number(req.body.associado_id);
+  const assoc = associados.find(a => a.id === assocId);
+  if (!assoc) {
+    addFlash(req, 'Selecione um associado válido para emitir a carteirinha.', 'danger');
+    return res.redirect('/admin/carteirinhas');
+  }
+
+  const dataValidade = asSingleString(req.body.data_validade).trim() || assoc.validade_carteirinha || '2026-12-31';
+  const viaInput = Number(req.body.via);
+  const existingCount = carteirinhas.filter(c => c.associado_id === assoc.id).length;
+  const via = viaInput > 0 ? viaInput : existingCount + 1;
+  const ativa = req.body.ativa === 'on' || req.body.ativa === 'true' || req.body.ativa === undefined;
+  const randomHex = Math.random().toString(36).substring(2, 8).toUpperCase();
+  const seq = String(carteirinhas.length + 1).padStart(3, '0');
+  const codigoAutenticacao = `ASSGA-2026-${seq}-AUTH-${randomHex}`;
+
+  carteirinhas.unshift({
+    id: Date.now(),
+    associado_id: assoc.id,
+    codigo_autenticacao: codigoAutenticacao,
+    data_emissao: new Date().toISOString().split('T')[0],
+    data_validade: dataValidade,
+    via,
+    ativa,
+  });
+
+  assoc.validade_carteirinha = dataValidade;
+  await persistDataStore();
+  addFlash(req, `Carteirinha ${codigoAutenticacao} (${via}ª via) cadastrada para ${assoc.nome}!`, 'success');
+  res.redirect('/admin/carteirinhas');
 });
 
 // Alternar Status da Carteirinha (Ativa / Inativa)
@@ -1295,6 +1463,29 @@ app.post('/admin/eventos/novo', async (req: Request, res: Response) => {
   res.redirect('/admin/eventos');
 });
 
+// Editar Evento
+app.post('/admin/eventos/:id/editar', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const ev = eventos.find(e => e.id === id);
+
+  if (ev) {
+    ev.titulo = String(req.body.titulo || ev.titulo).trim();
+    ev.tipo = String(req.body.tipo || ev.tipo).trim();
+    ev.data_inicio = String(req.body.data_inicio || ev.data_inicio).trim();
+    ev.local = String(req.body.local || ev.local).trim();
+    ev.descricao = String(req.body.descricao ?? ev.descricao).trim();
+    ev.imagem_url = String(req.body.imagem_url || ev.imagem_url).trim();
+    ev.libras_disponivel = req.body.libras_disponivel === 'on' || req.body.libras_disponivel === 'true';
+    ev.ativo = req.body.ativo === 'on' || req.body.ativo === 'true';
+    await persistDataStore();
+    addFlash(req, `Evento "${ev.titulo}" atualizado com sucesso!`, 'success');
+  }
+
+  res.redirect('/admin/eventos');
+});
+
 // Excluir Evento
 app.post('/admin/eventos/:id/excluir', async (req: Request, res: Response) => {
   if (!requireAdmin(req, res)) return;
@@ -1310,6 +1501,1197 @@ app.post('/admin/eventos/:id/excluir', async (req: Request, res: Response) => {
   }
 
   res.redirect('/admin/eventos');
+});
+
+// 8. Mensagens de Contato
+app.get('/admin/contatos', (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const busca = asSingleString(req.query.busca).trim().toLowerCase();
+  let lista = [...contatos];
+
+  if (busca) {
+    lista = lista.filter(
+      c =>
+        c.nome.toLowerCase().includes(busca) ||
+        c.email.toLowerCase().includes(busca) ||
+        c.telefone.toLowerCase().includes(busca) ||
+        c.mensagem.toLowerCase().includes(busca)
+    );
+  }
+
+  res.render('admin/contatos', {
+    title: 'Mensagens de Contato - Gestão ASSGA',
+    activePage: 'admin_contatos',
+    bodyClass: 'admin-theme',
+    activeAdminTab: 'contatos',
+    totalAssociados: associados.length,
+    totalMensalidades: mensalidades.length,
+    totalCarteirinhas: carteirinhas.length,
+    totalEventos: eventos.length,
+    totalContatos: contatos.length,
+    totalVoluntarios: voluntarios.length,
+    contatos: lista,
+    busca,
+  });
+});
+
+app.post('/admin/contatos/:id/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const index = contatos.findIndex(c => c.id === id);
+
+  if (index !== -1) {
+    const nome = contatos[index].nome;
+    contatos.splice(index, 1);
+    await persistDataStore();
+    addFlash(req, `Mensagem de ${nome} removida com sucesso.`, 'warning');
+  }
+
+  res.redirect('/admin/contatos');
+});
+
+app.post('/admin/contatos/novo', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const nome = asSingleString(req.body.nome).trim();
+  const email = asSingleString(req.body.email).trim();
+  const telefone = asSingleString(req.body.telefone).trim();
+  const mensagem = asSingleString(req.body.mensagem).trim();
+
+  if (!nome || !mensagem) {
+    addFlash(req, 'Informe pelo menos nome e mensagem para cadastrar o contato.', 'warning');
+    return res.redirect('/admin/contatos');
+  }
+
+  contatos.unshift({
+    id: Date.now(),
+    nome,
+    email: email || 'Não informado',
+    telefone: telefone || 'Não informado',
+    mensagem,
+    criado_em: new Date().toISOString(),
+  });
+
+  await persistDataStore();
+  addFlash(req, `Contato de ${nome} cadastrado com sucesso!`, 'success');
+  res.redirect('/admin/contatos');
+});
+
+app.post('/admin/contatos/:id/editar', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const item = contatos.find(c => c.id === id);
+
+  if (item) {
+    item.nome = asSingleString(req.body.nome).trim() || item.nome;
+    item.email = asSingleString(req.body.email).trim() || item.email;
+    item.telefone = asSingleString(req.body.telefone).trim() || item.telefone;
+    item.mensagem = asSingleString(req.body.mensagem).trim() || item.mensagem;
+    await persistDataStore();
+    addFlash(req, `Contato de ${item.nome} atualizado com sucesso!`, 'success');
+  }
+
+  res.redirect('/admin/contatos');
+});
+
+// 9. Cadastros de Voluntários
+app.get('/admin/voluntarios', (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const busca = asSingleString(req.query.busca).trim().toLowerCase();
+  let lista = [...voluntarios];
+
+  if (busca) {
+    lista = lista.filter(
+      v =>
+        v.nome.toLowerCase().includes(busca) ||
+        v.email.toLowerCase().includes(busca) ||
+        v.telefone.toLowerCase().includes(busca) ||
+        v.mensagem.toLowerCase().includes(busca)
+    );
+  }
+
+  res.render('admin/voluntarios', {
+    title: 'Cadastros de Voluntários - Gestão ASSGA',
+    activePage: 'admin_voluntarios',
+    bodyClass: 'admin-theme',
+    activeAdminTab: 'voluntarios',
+    totalAssociados: associados.length,
+    totalMensalidades: mensalidades.length,
+    totalCarteirinhas: carteirinhas.length,
+    totalEventos: eventos.length,
+    totalContatos: contatos.length,
+    totalVoluntarios: voluntarios.length,
+    voluntarios: lista,
+    busca,
+  });
+});
+
+app.post('/admin/voluntarios/:id/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const index = voluntarios.findIndex(v => v.id === id);
+
+  if (index !== -1) {
+    const nome = voluntarios[index].nome;
+    voluntarios.splice(index, 1);
+    await persistDataStore();
+    addFlash(req, `Cadastro de voluntário de ${nome} removido com sucesso.`, 'warning');
+  }
+
+  res.redirect('/admin/voluntarios');
+});
+
+app.post('/admin/voluntarios/novo', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const nome = asSingleString(req.body.nome).trim();
+  const email = asSingleString(req.body.email).trim();
+  const telefone = asSingleString(req.body.telefone).trim();
+  const idade = asSingleString(req.body.idade).trim();
+  const mensagem = asSingleString(req.body.mensagem).trim();
+
+  if (!nome || !telefone) {
+    addFlash(req, 'Informe pelo menos nome e telefone para cadastrar o voluntário.', 'warning');
+    return res.redirect('/admin/voluntarios');
+  }
+
+  voluntarios.unshift({
+    id: Date.now(),
+    nome,
+    email: email || 'Não informado',
+    telefone,
+    idade: idade || 'Não informada',
+    mensagem: mensagem || 'Disponível para ajudar a ASSGA.',
+    criado_em: new Date().toISOString(),
+  });
+
+  await persistDataStore();
+  addFlash(req, `Voluntário ${nome} cadastrado com sucesso!`, 'success');
+  res.redirect('/admin/voluntarios');
+});
+
+app.post('/admin/voluntarios/:id/editar', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const item = voluntarios.find(v => v.id === id);
+
+  if (item) {
+    item.nome = asSingleString(req.body.nome).trim() || item.nome;
+    item.email = asSingleString(req.body.email).trim() || item.email;
+    item.telefone = asSingleString(req.body.telefone).trim() || item.telefone;
+    item.idade = asSingleString(req.body.idade).trim() || item.idade;
+    item.mensagem = asSingleString(req.body.mensagem).trim() || item.mensagem;
+    await persistDataStore();
+    addFlash(req, `Cadastro de voluntário de ${item.nome} atualizado com sucesso!`, 'success');
+  }
+
+  res.redirect('/admin/voluntarios');
+});
+
+// 10. Gestão da História
+app.get('/admin/historia', (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  res.render('admin/historia', {
+    title: 'História da ASSGA - Gestão ASSGA',
+    activePage: 'admin_historia',
+    bodyClass: 'admin-theme',
+    activeAdminTab: 'historia',
+    totalAssociados: associados.length,
+    totalMensalidades: mensalidades.length,
+    totalCarteirinhas: carteirinhas.length,
+    totalEventos: eventos.length,
+    historia: historiaConteudo,
+  });
+});
+
+app.post('/admin/historia/salvar', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const {
+    badge,
+    titulo,
+    subtitulo,
+    origem_titulo,
+    paragrafo_1,
+    paragrafo_2,
+    citacao,
+    missao_titulo,
+    missao_texto,
+    valores,
+  } = req.body;
+
+  historiaConteudo.badge = String(badge || historiaConteudo.badge).trim();
+  historiaConteudo.titulo = String(titulo || historiaConteudo.titulo).trim();
+  historiaConteudo.subtitulo = String(subtitulo || historiaConteudo.subtitulo).trim();
+  historiaConteudo.origem_titulo = String(origem_titulo || historiaConteudo.origem_titulo).trim();
+  historiaConteudo.paragrafo_1 = String(paragrafo_1 || historiaConteudo.paragrafo_1).trim();
+  historiaConteudo.paragrafo_2 = String(paragrafo_2 || '').trim();
+  historiaConteudo.citacao = String(citacao || '').trim();
+  historiaConteudo.missao_titulo = String(missao_titulo || historiaConteudo.missao_titulo).trim();
+  historiaConteudo.missao_texto = String(missao_texto || historiaConteudo.missao_texto).trim();
+  historiaConteudo.valores = String(valores || '')
+    .split(',')
+    .map(v => v.trim())
+    .filter(Boolean);
+
+  memoryDataStore.set('historia', historiaConteudo);
+  await persistDataStore();
+
+  addFlash(req, 'Texto da página História atualizado com sucesso!', 'success');
+  res.redirect('/admin/historia');
+});
+
+app.post('/admin/historia/marco/novo', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const titulo = String(req.body.titulo || '').trim();
+  const data = String(req.body.data || '').trim();
+  const descricao = String(req.body.descricao || '').trim();
+
+  if (!titulo || !data || !descricao) {
+    addFlash(req, 'Preencha título, data e descrição do marco histórico.', 'warning');
+    return res.redirect('/admin/historia');
+  }
+
+  historiaConteudo.marcos.push({
+    id: Date.now(),
+    titulo,
+    data,
+    descricao,
+  });
+
+  memoryDataStore.set('historia', historiaConteudo);
+  await persistDataStore();
+
+  addFlash(req, 'Novo marco adicionado à linha do tempo!', 'success');
+  res.redirect('/admin/historia');
+});
+
+app.post('/admin/historia/marco/:id/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const index = historiaConteudo.marcos.findIndex(m => m.id === id);
+
+  if (index !== -1) {
+    const titulo = historiaConteudo.marcos[index].titulo;
+    historiaConteudo.marcos.splice(index, 1);
+    memoryDataStore.set('historia', historiaConteudo);
+    await persistDataStore();
+    addFlash(req, `Marco "${titulo}" removido da linha do tempo.`, 'warning');
+  }
+
+  res.redirect('/admin/historia');
+});
+
+// 11. Gestão do Estatuto Social
+app.get('/admin/estatuto', (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const capitulosOrdenados = [...capitulosEstatuto].sort((a, b) => a.ordem - b.ordem || a.numero - b.numero);
+
+  res.render('admin/estatuto', {
+    title: 'Estatuto Social - Gestão ASSGA',
+    activePage: 'admin_estatuto',
+    bodyClass: 'admin-theme',
+    activeAdminTab: 'estatuto',
+    totalAssociados: associados.length,
+    totalMensalidades: mensalidades.length,
+    totalCarteirinhas: carteirinhas.length,
+    totalEventos: eventos.length,
+    capitulos: capitulosOrdenados,
+  });
+});
+
+app.post('/admin/estatuto/capitulo/novo', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const numero = Number(req.body.numero) || capitulosEstatuto.length + 1;
+  const titulo = String(req.body.titulo || '').trim();
+
+  if (!titulo) {
+    addFlash(req, 'Informe o título do capítulo.', 'warning');
+    return res.redirect('/admin/estatuto');
+  }
+
+  capitulosEstatuto.push({
+    id: Date.now(),
+    numero,
+    titulo,
+    ordem: capitulosEstatuto.length + 1,
+    artigos: [],
+  });
+
+  memoryDataStore.set('estatuto', capitulosEstatuto);
+  await persistDataStore();
+
+  addFlash(req, `Capítulo ${numero} adicionado ao Estatuto!`, 'success');
+  res.redirect('/admin/estatuto');
+});
+
+app.post('/admin/estatuto/capitulo/:id/editar', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const cap = capitulosEstatuto.find(c => c.id === id);
+
+  if (cap) {
+    cap.numero = Number(req.body.numero) || cap.numero;
+    cap.titulo = String(req.body.titulo || cap.titulo).trim();
+    memoryDataStore.set('estatuto', capitulosEstatuto);
+    await persistDataStore();
+    addFlash(req, `Capítulo ${cap.numero} atualizado com sucesso!`, 'success');
+  }
+
+  res.redirect('/admin/estatuto');
+});
+
+app.post('/admin/estatuto/capitulo/:id/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const index = capitulosEstatuto.findIndex(c => c.id === id);
+
+  if (index !== -1) {
+    const titulo = capitulosEstatuto[index].titulo;
+    capitulosEstatuto.splice(index, 1);
+    memoryDataStore.set('estatuto', capitulosEstatuto);
+    await persistDataStore();
+    addFlash(req, `Capítulo "${titulo}" removido do Estatuto.`, 'warning');
+  }
+
+  res.redirect('/admin/estatuto');
+});
+
+app.post('/admin/estatuto/capitulo/:capituloId/artigo/novo', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const capituloId = Number(req.params.capituloId);
+  const cap = capitulosEstatuto.find(c => c.id === capituloId);
+
+  if (!cap) {
+    addFlash(req, 'Capítulo não encontrado.', 'danger');
+    return res.redirect('/admin/estatuto');
+  }
+
+  const numero = Number(req.body.numero) || 1;
+  const texto = String(req.body.texto || '').trim();
+  const paragrafoUnico = String(req.body.paragrafo_unico || '').trim();
+
+  if (!texto) {
+    addFlash(req, 'Informe o texto do artigo.', 'warning');
+    return res.redirect('/admin/estatuto');
+  }
+
+  cap.artigos.push({
+    id: Date.now(),
+    capitulo_id: cap.id,
+    numero,
+    texto,
+    paragrafo_unico: paragrafoUnico || undefined,
+  });
+
+  memoryDataStore.set('estatuto', capitulosEstatuto);
+  await persistDataStore();
+
+  addFlash(req, `Artigo ${numero}º adicionado ao Capítulo ${cap.numero}!`, 'success');
+  res.redirect('/admin/estatuto');
+});
+
+app.post('/admin/estatuto/capitulo/:capituloId/artigo/:artigoId/editar', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const capituloId = Number(req.params.capituloId);
+  const artigoId = Number(req.params.artigoId);
+  const cap = capitulosEstatuto.find(c => c.id === capituloId);
+  const art = cap?.artigos.find(a => a.id === artigoId);
+
+  if (art) {
+    art.numero = Number(req.body.numero) || art.numero;
+    art.texto = String(req.body.texto || art.texto).trim();
+    const paragrafoUnico = String(req.body.paragrafo_unico || '').trim();
+    art.paragrafo_unico = paragrafoUnico || undefined;
+    memoryDataStore.set('estatuto', capitulosEstatuto);
+    await persistDataStore();
+    addFlash(req, `Artigo ${art.numero}º atualizado com sucesso!`, 'success');
+  }
+
+  res.redirect('/admin/estatuto');
+});
+
+app.post('/admin/estatuto/capitulo/:capituloId/artigo/:artigoId/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const capituloId = Number(req.params.capituloId);
+  const artigoId = Number(req.params.artigoId);
+  const cap = capitulosEstatuto.find(c => c.id === capituloId);
+
+  if (cap) {
+    const index = cap.artigos.findIndex(a => a.id === artigoId);
+    if (index !== -1) {
+      const numero = cap.artigos[index].numero;
+      cap.artigos.splice(index, 1);
+      memoryDataStore.set('estatuto', capitulosEstatuto);
+      await persistDataStore();
+      addFlash(req, `Artigo ${numero}º removido com sucesso.`, 'warning');
+    }
+  }
+
+  res.redirect('/admin/estatuto');
+});
+
+// 12. Gestão da Diretoria Executiva
+app.get('/admin/diretoria', (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const membrosOrdenados = [...membrosDiretoria].sort((a, b) => a.ordem - b.ordem);
+
+  res.render('admin/diretoria', {
+    title: 'Diretoria Executiva - Gestão ASSGA',
+    activePage: 'admin_diretoria',
+    bodyClass: 'admin-theme',
+    activeAdminTab: 'diretoria',
+    totalAssociados: associados.length,
+    totalMensalidades: mensalidades.length,
+    totalCarteirinhas: carteirinhas.length,
+    totalEventos: eventos.length,
+    membros: membrosOrdenados,
+  });
+});
+
+app.post('/admin/diretoria/novo', upload.single('foto'), async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const { nome, cargo, gestao, email, telefone, bio, ordem, foto_url, ativa } = req.body;
+  const fotoUrlFinal = await resolveFotoUrl(req.file, foto_url || '/imagens/avatar-padrao.jpg');
+
+  membrosDiretoria.push({
+    id: Date.now(),
+    ordem: Number(ordem) || membrosDiretoria.length + 1,
+    cargo: String(cargo || 'Membro da Diretoria').trim(),
+    nome: String(nome || 'Novo Membro').trim(),
+    gestao: String(gestao || '2024-2028').trim(),
+    email: String(email || '').trim(),
+    telefone: String(telefone || '').trim(),
+    bio: String(bio || '').trim(),
+    foto_url: fotoUrlFinal,
+    ativa: ativa === 'on' || ativa === 'true' || ativa === undefined,
+  });
+
+  memoryDataStore.set('diretoria', membrosDiretoria);
+  await persistDataStore();
+
+  addFlash(req, 'Membro da diretoria adicionado com sucesso!', 'success');
+  res.redirect('/admin/diretoria');
+});
+
+app.post('/admin/diretoria/:id/editar', upload.single('foto'), async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const membro = membrosDiretoria.find(m => m.id === id);
+
+  if (membro) {
+    membro.ordem = Number(req.body.ordem) || membro.ordem;
+    membro.cargo = String(req.body.cargo || membro.cargo).trim();
+    membro.nome = String(req.body.nome || membro.nome).trim();
+    membro.gestao = String(req.body.gestao || membro.gestao).trim();
+    membro.email = String(req.body.email ?? membro.email).trim();
+    membro.telefone = String(req.body.telefone ?? membro.telefone).trim();
+    membro.bio = String(req.body.bio ?? membro.bio).trim();
+    membro.foto_url = await resolveFotoUrl(req.file, req.body.foto_url || membro.foto_url);
+    membro.ativa = req.body.ativa === 'on' || req.body.ativa === 'true';
+
+    memoryDataStore.set('diretoria', membrosDiretoria);
+    await persistDataStore();
+    addFlash(req, `Dados de ${membro.nome} atualizados com sucesso!`, 'success');
+  }
+
+  res.redirect('/admin/diretoria');
+});
+
+app.post('/admin/diretoria/:id/toggle', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const membro = membrosDiretoria.find(m => m.id === id);
+
+  if (membro) {
+    membro.ativa = membro.ativa === false ? true : false;
+    memoryDataStore.set('diretoria', membrosDiretoria);
+    await persistDataStore();
+    addFlash(req, `${membro.nome} agora está ${membro.ativa ? 'Ativa' : 'Inativa'}.`, 'info');
+  }
+
+  res.redirect('/admin/diretoria');
+});
+
+app.post('/admin/diretoria/:id/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const index = membrosDiretoria.findIndex(m => m.id === id);
+
+  if (index !== -1) {
+    const nome = membrosDiretoria[index].nome;
+    membrosDiretoria.splice(index, 1);
+    memoryDataStore.set('diretoria', membrosDiretoria);
+    await persistDataStore();
+    addFlash(req, `Membro ${nome} removido da diretoria.`, 'warning');
+  }
+
+  res.redirect('/admin/diretoria');
+});
+
+// 13. Gestão de Modalidades Esportivas
+app.get('/admin/esportes', (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  res.render('admin/esportes', {
+    title: 'Departamento Esportivo - Gestão ASSGA',
+    activePage: 'admin_esportes',
+    bodyClass: 'admin-theme',
+    activeAdminTab: 'esportes',
+    totalAssociados: associados.length,
+    totalMensalidades: mensalidades.length,
+    totalCarteirinhas: carteirinhas.length,
+    totalEventos: eventos.length,
+    modalidades,
+  });
+});
+
+app.post('/admin/esportes/novo', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const { nome, categoria, icone, dias_treino, local_treino, responsavel, descricao, ativa } = req.body;
+
+  modalidades.unshift({
+    id: Date.now(),
+    nome: String(nome || 'Nova Modalidade').trim(),
+    categoria: String(categoria || 'Geral').trim(),
+    icone: String(icone || 'fa-futbol').trim(),
+    dias_treino: String(dias_treino || 'A definir').trim(),
+    local_treino: String(local_treino || 'Sede da ASSGA').trim(),
+    responsavel: String(responsavel || 'Equipe Técnica ASSGA').trim(),
+    descricao: String(descricao || '').trim(),
+    ativa: ativa === 'on' || ativa === 'true' || ativa === undefined,
+  });
+
+  await persistDataStore();
+  addFlash(req, 'Nova modalidade esportiva cadastrada com sucesso!', 'success');
+  res.redirect('/admin/esportes');
+});
+
+app.post('/admin/esportes/:id/editar', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const mod = modalidades.find(m => m.id === id);
+
+  if (mod) {
+    mod.nome = String(req.body.nome || mod.nome).trim();
+    mod.categoria = String(req.body.categoria || mod.categoria).trim();
+    mod.icone = String(req.body.icone || mod.icone).trim();
+    mod.dias_treino = String(req.body.dias_treino || mod.dias_treino).trim();
+    mod.local_treino = String(req.body.local_treino || mod.local_treino).trim();
+    mod.responsavel = String(req.body.responsavel || mod.responsavel).trim();
+    mod.descricao = String(req.body.descricao ?? mod.descricao).trim();
+    mod.ativa = req.body.ativa === 'on' || req.body.ativa === 'true';
+
+    await persistDataStore();
+    addFlash(req, `Modalidade "${mod.nome}" atualizada com sucesso!`, 'success');
+  }
+
+  res.redirect('/admin/esportes');
+});
+
+app.post('/admin/esportes/:id/toggle', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const mod = modalidades.find(m => m.id === id);
+
+  if (mod) {
+    mod.ativa = !mod.ativa;
+    await persistDataStore();
+    addFlash(req, `Modalidade "${mod.nome}" ${mod.ativa ? 'ativada' : 'ocultada'} no portal.`, 'info');
+  }
+
+  res.redirect('/admin/esportes');
+});
+
+app.post('/admin/esportes/:id/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const index = modalidades.findIndex(m => m.id === id);
+
+  if (index !== -1) {
+    const nome = modalidades[index].nome;
+    modalidades.splice(index, 1);
+    await persistDataStore();
+    addFlash(req, `Modalidade "${nome}" removida com sucesso.`, 'warning');
+  }
+
+  res.redirect('/admin/esportes');
+});
+
+// 12.1. Gestão de PIX e Comprovantes
+app.get('/admin/pix', (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const statusFiltro = asSingleString(req.query.status).trim();
+  const busca = asSingleString(req.query.busca).trim().toLowerCase();
+
+  let lista = [...comprovantesPix];
+  if (statusFiltro) {
+    lista = lista.filter(c => c.status === statusFiltro);
+  }
+  if (busca) {
+    lista = lista.filter(
+      c =>
+        c.identificador.toLowerCase().includes(busca) ||
+        (c.associado_nome || '').toLowerCase().includes(busca) ||
+        (c.observacoes || '').toLowerCase().includes(busca)
+    );
+  }
+
+  res.render('admin/pix', {
+    title: 'Gestão PIX e Comprovantes - Administração ASSGA',
+    activePage: 'admin_pix',
+    bodyClass: 'admin-theme',
+    activeAdminTab: 'pix',
+    totalAssociados: associados.length,
+    totalMensalidades: mensalidades.length,
+    totalCarteirinhas: carteirinhas.length,
+    totalEventos: eventos.length,
+    pixConfig: assgaConfig,
+    comprovantes: lista,
+    allComprovantesCount: comprovantesPix.length,
+    associados,
+    statusFiltro,
+    busca,
+  });
+});
+
+app.post('/admin/pix/config', upload.single('qrcode_imagem'), async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const tipoChave = asSingleString(req.body.tipo_chave_pix).trim();
+  const chavePix = asSingleString(req.body.chave_pix).trim();
+  const favorecidoPix = asSingleString(req.body.favorecido_pix).trim();
+  const cnpj = asSingleString(req.body.cnpj).trim();
+  const valorRaw = asSingleString(req.body.valor_mensalidade).replace(',', '.').trim();
+  const whatsappRaw = asSingleString(req.body.whatsapp).replace(/\D/g, '');
+  const removerQrcode = asSingleString(req.body.remover_qrcode).trim();
+  const qrcodeUrlBody = asSingleString(req.body.qrcode_pix_url).trim();
+
+  if (tipoChave) assgaConfig.tipo_chave_pix = tipoChave;
+  if (chavePix) assgaConfig.chave_pix = chavePix;
+  if (favorecidoPix) assgaConfig.favorecido_pix = favorecidoPix;
+  if (cnpj) assgaConfig.cnpj = cnpj;
+
+  const parsedValor = Number(valorRaw);
+  if (!Number.isNaN(parsedValor) && parsedValor > 0) {
+    assgaConfig.valor_mensalidade = parsedValor;
+  }
+
+  if (whatsappRaw) {
+    assgaConfig.whatsapp = whatsappRaw;
+  }
+
+  if (req.file) {
+    if (isCloudPersistenceEnabled()) {
+      const content = await fs.promises.readFile(req.file.path);
+      const cloudUrl = await saveCloudImage(req.file.filename, req.file.mimetype, content);
+      assgaConfig.qrcode_pix_url = cloudUrl || `/imagens/uploads/${req.file.filename}`;
+    } else {
+      assgaConfig.qrcode_pix_url = `/imagens/uploads/${req.file.filename}`;
+    }
+  } else if (removerQrcode === '1' || removerQrcode === 'on') {
+    assgaConfig.qrcode_pix_url = '';
+  } else if (req.body.qrcode_pix_url !== undefined) {
+    assgaConfig.qrcode_pix_url = qrcodeUrlBody;
+  }
+
+  memoryDataStore.set('config', assgaConfig);
+  await persistDataStore();
+  addFlash(req, 'Configurações oficiais do PIX atualizadas com sucesso!', 'success');
+  res.redirect('/admin/pix');
+});
+
+app.post('/admin/pix/:id/status', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const comp = comprovantesPix.find(c => c.id === id);
+
+  if (comp) {
+    const nextStatus = asSingleString(req.body.status).trim() as 'Pendente' | 'Confirmado' | 'Rejeitado';
+    const assocIdRaw = Number(req.body.associado_id);
+
+    if (assocIdRaw > 0) {
+      const assoc = associados.find(a => a.id === assocIdRaw);
+      if (assoc) {
+        comp.associado_id = assoc.id;
+        comp.associado_nome = assoc.nome;
+      }
+    }
+
+    if (nextStatus === 'Pendente' || nextStatus === 'Confirmado' || nextStatus === 'Rejeitado') {
+      const wasConfirmed = comp.status === 'Confirmado';
+      comp.status = nextStatus;
+
+      if (nextStatus === 'Confirmado' && !wasConfirmed && comp.associado_id) {
+        const exists = mensalidades.some(
+          m =>
+            m.associado_id === comp.associado_id &&
+            m.mes_referencia === comp.mes_referencia &&
+            m.ano_referencia === comp.ano_referencia &&
+            m.status === 'Pago' &&
+            m.metodo === 'PIX'
+        );
+        if (!exists) {
+          mensalidades.unshift({
+            id: Date.now(),
+            associado_id: comp.associado_id,
+            mes_referencia: comp.mes_referencia,
+            ano_referencia: comp.ano_referencia,
+            valor: comp.valor,
+            data_pagamento: new Date().toISOString().split('T')[0],
+            status: 'Pago',
+            metodo: 'PIX',
+            observacoes: comp.observacoes || 'Confirmado via Painel PIX',
+          });
+        }
+      }
+
+      await persistDataStore();
+      addFlash(
+        req,
+        `Comprovante atualizado para "${nextStatus}".`,
+        nextStatus === 'Confirmado' ? 'success' : nextStatus === 'Rejeitado' ? 'warning' : 'info'
+      );
+    }
+  }
+
+  res.redirect('/admin/pix');
+});
+
+app.post('/admin/pix/:id/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const index = comprovantesPix.findIndex(c => c.id === id);
+
+  if (index !== -1) {
+    comprovantesPix.splice(index, 1);
+    await persistDataStore();
+    addFlash(req, 'Comprovante PIX removido com sucesso.', 'warning');
+  }
+
+  res.redirect('/admin/pix');
+});
+
+app.post('/admin/pix/novo', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const assocIdRaw = Number(req.body.associado_id);
+  const assoc = assocIdRaw > 0 ? associados.find(a => a.id === assocIdRaw) : undefined;
+  const identificadorInput = asSingleString(req.body.identificador).trim();
+  const identificador = identificadorInput || assoc?.matricula || assoc?.nome || 'Não informado';
+  const mesRef = Number(req.body.mes_referencia) || 9;
+  const anoRef = Number(req.body.ano_referencia) || 2026;
+  const valorParsed = Number(asSingleString(req.body.valor).replace(',', '.'));
+  const valor = !Number.isNaN(valorParsed) && valorParsed > 0 ? valorParsed : Number(assgaConfig.valor_mensalidade) || 25.00;
+  const statusRaw = asSingleString(req.body.status).trim();
+  const status: 'Pendente' | 'Confirmado' | 'Rejeitado' =
+    statusRaw === 'Confirmado' || statusRaw === 'Rejeitado' ? statusRaw : 'Pendente';
+  const obs = asSingleString(req.body.observacoes).trim() || undefined;
+  const baseId = Date.now();
+
+  comprovantesPix.unshift({
+    id: baseId,
+    identificador,
+    associado_id: assoc?.id,
+    associado_nome: assoc?.nome,
+    mes_referencia: mesRef,
+    ano_referencia: anoRef,
+    valor,
+    observacoes: obs,
+    status,
+    criado_em: new Date().toISOString(),
+  });
+
+  if (status === 'Confirmado' && assoc) {
+    mensalidades.unshift({
+      id: baseId + 1,
+      associado_id: assoc.id,
+      mes_referencia: mesRef,
+      ano_referencia: anoRef,
+      valor,
+      data_pagamento: new Date().toISOString().split('T')[0],
+      status: 'Pago',
+      metodo: 'PIX',
+      observacoes: obs || 'Cadastrado via Painel PIX',
+    });
+  }
+
+  await persistDataStore();
+  addFlash(req, 'Comprovante PIX cadastrado com sucesso!', 'success');
+  res.redirect('/admin/pix');
+});
+
+// 12.2. Gestão de Logo, Favicon, Cabeçalho e Rodapé do Portal
+async function saveUploadedImageFile(file: Express.Multer.File): Promise<string> {
+  if (isCloudPersistenceEnabled()) {
+    const content = await fs.promises.readFile(file.path);
+    const cloudUrl = await saveCloudImage(file.filename, file.mimetype, content);
+    if (cloudUrl) return cloudUrl;
+  }
+  return `/imagens/uploads/${file.filename}`;
+}
+
+app.get('/admin/layout', (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  res.render('admin/layout_site', {
+    title: 'Logo, Favicon, Cabeçalho e Rodapé - Administração ASSGA',
+    activePage: 'admin_layout',
+    bodyClass: 'admin-theme',
+    activeAdminTab: 'layout',
+    totalAssociados: associados.length,
+    totalMensalidades: mensalidades.length,
+    totalCarteirinhas: carteirinhas.length,
+    totalEventos: eventos.length,
+    siteConfig: assgaConfig,
+    identidadeItens: identidadeVisualItens,
+  });
+});
+
+app.post(
+  '/admin/layout',
+  upload.fields([
+    { name: 'logo_imagem', maxCount: 1 },
+    { name: 'favicon_imagem', maxCount: 1 },
+  ]),
+  async (req: Request, res: Response) => {
+    if (!requireAdmin(req, res)) return;
+
+    const sigla = asSingleString(req.body.sigla).trim();
+    const subtituloPortal = asSingleString(req.body.subtitulo_portal).trim();
+    const logoUrlBody = asSingleString(req.body.logo_url).trim();
+    const faviconUrlBody = asSingleString(req.body.favicon_url).trim();
+    const rodapeTitulo = asSingleString(req.body.rodape_titulo).trim();
+    const rodapeDescricao = asSingleString(req.body.rodape_descricao).trim();
+    const email = asSingleString(req.body.email).trim();
+    const telefone = asSingleString(req.body.telefone).trim();
+    const endereco = asSingleString(req.body.endereco).trim();
+    const cnpj = asSingleString(req.body.cnpj).trim();
+    const whatsappRaw = asSingleString(req.body.whatsapp).replace(/\D/g, '');
+    const instagram = asSingleString(req.body.instagram).trim();
+    const youtube = asSingleString(req.body.youtube).trim();
+    const rodapeCopyright = asSingleString(req.body.rodape_copyright).trim();
+
+    if (sigla) assgaConfig.sigla = sigla;
+    if (req.body.subtitulo_portal !== undefined) assgaConfig.subtitulo_portal = subtituloPortal || 'Portal dos Surdos';
+    if (rodapeTitulo) assgaConfig.rodape_titulo = rodapeTitulo;
+    if (rodapeDescricao) assgaConfig.rodape_descricao = rodapeDescricao;
+    if (email) assgaConfig.email = email;
+    if (telefone) assgaConfig.telefone = telefone;
+    if (endereco) assgaConfig.endereco = endereco;
+    if (cnpj) assgaConfig.cnpj = cnpj;
+    if (req.body.whatsapp !== undefined) assgaConfig.whatsapp = whatsappRaw;
+    if (req.body.instagram !== undefined) assgaConfig.instagram = instagram;
+    if (req.body.youtube !== undefined) assgaConfig.youtube = youtube;
+    if (rodapeCopyright) assgaConfig.rodape_copyright = rodapeCopyright;
+
+    const files = (req.files || {}) as Record<string, Express.Multer.File[]>;
+    const logoFile = files.logo_imagem?.[0];
+    const faviconFile = files.favicon_imagem?.[0];
+
+    if (logoFile) {
+      assgaConfig.logo_url = await saveUploadedImageFile(logoFile);
+    } else if (req.body.logo_url !== undefined) {
+      assgaConfig.logo_url = logoUrlBody;
+    }
+
+    if (faviconFile) {
+      assgaConfig.favicon_url = await saveUploadedImageFile(faviconFile);
+    } else if (req.body.favicon_url !== undefined) {
+      assgaConfig.favicon_url = faviconUrlBody;
+    }
+
+    memoryDataStore.set('config', assgaConfig);
+    await persistDataStore();
+    addFlash(req, 'Logo, Favicon, cabeçalho e rodapé atualizados com sucesso!', 'success');
+    res.redirect('/admin/layout');
+  }
+);
+
+app.post('/admin/layout/identidade/novo', upload.single('imagem'), async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const tipoRaw = asSingleString(req.body.tipo).trim();
+  const tipo: 'logo' | 'favicon' = tipoRaw === 'favicon' ? 'favicon' : 'logo';
+  const nome = asSingleString(req.body.nome).trim() || (tipo === 'favicon' ? 'Favicon ASSGA' : 'Logo ASSGA');
+  const imagemUrlBody = asSingleString(req.body.imagem_url).trim();
+  const ativarAgora = req.body.ativar_agora === 'on' || req.body.ativar_agora === 'true' || req.body.ativar_agora === '1';
+
+  let imagemUrl = imagemUrlBody;
+  if (req.file) {
+    imagemUrl = await saveUploadedImageFile(req.file);
+  }
+
+  if (!imagemUrl) {
+    addFlash(req, 'Envie uma imagem ou informe a URL para cadastrar o Logo/Favicon.', 'warning');
+    return res.redirect('/admin/layout');
+  }
+
+  identidadeVisualItens.unshift({
+    id: Date.now(),
+    tipo,
+    nome,
+    imagem_url: imagemUrl,
+    criado_em: new Date().toISOString(),
+  });
+
+  if (ativarAgora) {
+    if (tipo === 'logo') {
+      assgaConfig.logo_url = imagemUrl;
+    } else {
+      assgaConfig.favicon_url = imagemUrl;
+    }
+    memoryDataStore.set('config', assgaConfig);
+  }
+
+  await persistDataStore();
+  addFlash(
+    req,
+    `${tipo === 'logo' ? 'Logo' : 'Favicon'} "${nome}" cadastrado com sucesso${ativarAgora ? ' e ativado no site' : ''}!`,
+    'success'
+  );
+  res.redirect('/admin/layout');
+});
+
+app.post('/admin/layout/identidade/:id/ativar', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const item = identidadeVisualItens.find(i => i.id === id);
+
+  if (item) {
+    if (item.tipo === 'logo') {
+      assgaConfig.logo_url = item.imagem_url;
+    } else {
+      assgaConfig.favicon_url = item.imagem_url;
+    }
+    memoryDataStore.set('config', assgaConfig);
+    await persistDataStore();
+    addFlash(req, `${item.tipo === 'logo' ? 'Logo' : 'Favicon'} "${item.nome}" definido como ativo!`, 'success');
+  }
+
+  res.redirect('/admin/layout');
+});
+
+app.post('/admin/layout/identidade/:id/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const index = identidadeVisualItens.findIndex(i => i.id === id);
+
+  if (index !== -1) {
+    const removed = identidadeVisualItens[index];
+    identidadeVisualItens.splice(index, 1);
+
+    if (removed.tipo === 'logo' && assgaConfig.logo_url === removed.imagem_url) {
+      assgaConfig.logo_url = '';
+    }
+    if (removed.tipo === 'favicon' && assgaConfig.favicon_url === removed.imagem_url) {
+      assgaConfig.favicon_url = '';
+    }
+
+    memoryDataStore.set('config', assgaConfig);
+    await persistDataStore();
+    addFlash(req, `${removed.tipo === 'logo' ? 'Logo' : 'Favicon'} "${removed.nome}" removido com sucesso.`, 'warning');
+  }
+
+  res.redirect('/admin/layout');
+});
+
+app.post('/admin/layout/logo/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  assgaConfig.logo_url = '';
+  memoryDataStore.set('config', assgaConfig);
+  await persistDataStore();
+  addFlash(req, 'Logo ativa removida do cabeçalho do site.', 'warning');
+  res.redirect('/admin/layout');
+});
+
+app.post('/admin/layout/favicon/excluir', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  assgaConfig.favicon_url = '';
+  memoryDataStore.set('config', assgaConfig);
+  await persistDataStore();
+  addFlash(req, 'Favicon ativo removido do site.', 'warning');
+  res.redirect('/admin/layout');
+});
+
+// 12.3. Gestão de Acessos do Portal (CPF e Senha)
+app.get('/admin/acessos', (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const busca = asSingleString(req.query.busca).trim().toLowerCase();
+  const buscaDigits = busca.replace(/\D/g, '');
+  const statusSenha = asSingleString(req.query.status_senha).trim();
+
+  let lista = [...associados];
+  if (busca) {
+    lista = lista.filter(
+      a =>
+        a.nome.toLowerCase().includes(busca) ||
+        a.cpf.toLowerCase().includes(busca) ||
+        (buscaDigits.length >= 3 && a.cpf.replace(/\D/g, '').includes(buscaDigits))
+    );
+  }
+  if (statusSenha === 'definida') {
+    lista = lista.filter(a => Boolean(a.senha_hash));
+  } else if (statusSenha === 'sem_senha') {
+    lista = lista.filter(a => !a.senha_hash);
+  }
+
+  const totalComSenha = associados.filter(a => Boolean(a.senha_hash)).length;
+  const totalSemSenha = associados.length - totalComSenha;
+
+  res.render('admin/acessos', {
+    title: 'Acessos (CPF e Senha) - Administração ASSGA',
+    activePage: 'admin_acessos',
+    bodyClass: 'admin-theme',
+    activeAdminTab: 'acessos',
+    totalAssociados: associados.length,
+    totalMensalidades: mensalidades.length,
+    totalCarteirinhas: carteirinhas.length,
+    totalEventos: eventos.length,
+    associados: lista,
+    totalComSenha,
+    totalSemSenha,
+    busca,
+    statusSenha,
+  });
+});
+
+app.post('/admin/acessos/novo', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const nome = asSingleString(req.body.nome).trim();
+  const cpf = asSingleString(req.body.cpf).trim();
+  const senha = asSingleString(req.body.senha);
+  const telefone = asSingleString(req.body.telefone).trim();
+  const categoria = asSingleString(req.body.categoria).trim() || 'Sócio Atleta';
+
+  if (!nome || !cpf || !senha) {
+    addFlash(req, 'Preencha Nome, CPF e Senha para cadastrar o acesso.', 'warning');
+    return res.redirect('/admin/acessos');
+  }
+
+  if (findAssociadoPorCpf(cpf)) {
+    addFlash(req, 'Já existe um associado cadastrado com este CPF.', 'danger');
+    return res.redirect('/admin/acessos');
+  }
+
+  const novoId = Date.now();
+  const seq = String(associados.length + 1).padStart(3, '0');
+  const novaMatricula = `ASG-2026-${seq}`;
+
+  associados.unshift({
+    id: novoId,
+    matricula: novaMatricula,
+    nome,
+    email: '',
+    telefone,
+    cpf,
+    rg: '',
+    data_nascimento: '2000-01-01',
+    tipo_sanguineo: (() => {
+      const validos = new Set(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
+      const v = asSingleString(req.body.tipo_sanguineo).trim().toUpperCase();
+      return validos.has(v) ? v : '';
+    })(),
+    data_filiacao: new Date().toISOString().split('T')[0],
+    categoria,
+    status: 'Ativo',
+    validade_carteirinha: '2026-12-31',
+    cidade: 'São Gonçalo do Amarante',
+    estado: 'RN',
+    identidade_surda: 'Surdo(a)',
+    foto_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
+    senha_hash: hashAssociadoSenha(senha),
+  });
+
+  const randomHex = Math.random().toString(36).substring(2, 8).toUpperCase();
+  carteirinhas.unshift({
+    id: novoId,
+    associado_id: novoId,
+    codigo_autenticacao: `ASSGA-2026-${seq}-AUTH-${randomHex}`,
+    data_emissao: new Date().toISOString().split('T')[0],
+    data_validade: '2026-12-31',
+    via: 1,
+    ativa: true,
+  });
+
+  await persistDataStore();
+  addFlash(req, `Acesso (CPF e senha) cadastrado para ${nome}!`, 'success');
+  res.redirect('/admin/acessos');
+});
+
+app.post('/admin/acessos/:id/salvar', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const assoc = associados.find(a => a.id === id);
+
+  if (assoc) {
+    const novoCpf = asSingleString(req.body.cpf).trim();
+    const novaSenha = asSingleString(req.body.senha);
+
+    if (novoCpf) {
+      assoc.cpf = novoCpf;
+    }
+    if (novaSenha) {
+      assoc.senha_hash = hashAssociadoSenha(novaSenha);
+    }
+
+    await persistDataStore();
+    addFlash(req, `CPF/senha de ${assoc.nome} atualizados com sucesso!`, 'success');
+  } else {
+    addFlash(req, 'Associado não encontrado.', 'danger');
+  }
+
+  res.redirect('/admin/acessos');
+});
+
+app.post('/admin/acessos/:id/remover-senha', async (req: Request, res: Response) => {
+  if (!requireAdmin(req, res)) return;
+
+  const id = Number(req.params.id);
+  const assoc = associados.find(a => a.id === id);
+
+  if (assoc) {
+    delete assoc.senha_hash;
+    await persistDataStore();
+    addFlash(req, `Senha de acesso removida para ${assoc.nome}.`, 'warning');
+  }
+
+  res.redirect('/admin/acessos');
 });
 
 // API Routes
@@ -1464,10 +2846,10 @@ app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
   return res.status(500).send('A operação falhou ao acessar ou salvar os dados. Tente novamente.');
 });
 
-// Start the HTTP server only for standalone Node development.
-// Vercel and Cloudflare invoke the exported app through their adapters.
-if (!process.env.VERCEL && !isCloudflareWorker) {
-  void getDataStoreReady()
+// Start the local HTTP server only for non-Vercel environments.
+// On Vercel, the platform invokes the exported app as a serverless function.
+if (!process.env.VERCEL) {
+  void dataStoreReady
     .then(() => {
       app.listen(PORT, '0.0.0.0', () => {
         console.log(`Portal ASSGA running on http://localhost:${PORT}`);

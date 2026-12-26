@@ -1,8 +1,20 @@
 {
+  "name": "assga-portal-workspace",
+  "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "npm --prefix site_assga run dev"
+    "dev": "tsx site_assga/server.ts",
+    "build": "npm --prefix site_assga run build",
+    "lint": "npm --prefix site_assga run lint",
+    "start": "tsx site_assga/server.ts"
   },
-  "devDependencies": {
-    "@vercel/node": "^13.0.0"
+  "dependencies": {
+    "@google/genai": "^2.21.0",
+    "cookie-parser": "^1.4.7",
+    "cookie-session": "^2.1.1",
+    "ejs": "^6.0.1",
+    "express": "^5.2.1",
+    "multer": "^2.0.0",
+    "tsx": "^4.23.13"
   }
 }

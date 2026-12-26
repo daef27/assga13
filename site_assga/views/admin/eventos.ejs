@@ -46,12 +46,80 @@
                         
                         <div class="d-flex justify-content-between align-items-center pt-3 border-top mt-auto">
                             <span class="badge <%= ev.ativo ? 'bg-success' : 'bg-secondary' %>"><%= ev.ativo ? 'Divulgado' : 'Inativo' %></span>
-                            <form method="post" action="/admin/eventos/<%= ev.id %>/excluir" class="d-inline" onsubmit="return confirm('Deseja realmente excluir este evento?');">
-                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Excluir Evento">
-                                    <i class="fa-solid fa-trash me-1"></i> Excluir
+                            <div class="d-inline-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-warning text-dark" data-bs-toggle="modal" data-bs-target="#modalEditarEvento<%= ev.id %>" title="Editar Evento">
+                                    <i class="fa-solid fa-pen-to-square"></i> Editar
                                 </button>
-                            </form>
+                                <form method="post" action="/admin/eventos/<%= ev.id %>/excluir" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Excluir Evento">
+                                        <i class="fa-solid fa-trash me-1"></i> Excluir
+                                    </button>
+                                </form>
+                            </div>
                         </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Editar Evento -->
+            <div class="modal fade" id="modalEditarEvento<%= ev.id %>" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-lg modal-dialog-centered">
+                    <div class="modal-content border-0 shadow-lg rounded-4">
+                        <div class="modal-header bg-primary text-white border-0 py-3">
+                            <h5 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square me-2"></i>Editar Evento</h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                        </div>
+                        <form method="post" action="/admin/eventos/<%= ev.id %>/editar">
+                            <div class="modal-body p-4">
+                                <div class="row g-3">
+                                    <div class="col-md-8">
+                                        <label class="form-label small fw-bold">Título do Evento *</label>
+                                        <input type="text" name="titulo" class="form-control" value="<%= ev.titulo %>" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-bold">Tipo de Evento *</label>
+                                        <select name="tipo" class="form-select" required>
+                                            <option value="Esportivo" <%= ev.tipo === 'Esportivo' ? 'selected' : '' %>>Esportivo</option>
+                                            <option value="Cultural" <%= ev.tipo === 'Cultural' ? 'selected' : '' %>>Cultural</option>
+                                            <option value="Assembleia" <%= ev.tipo === 'Assembleia' ? 'selected' : '' %>>Assembleia</option>
+                                            <option value="Comunitário" <%= ev.tipo === 'Comunitário' ? 'selected' : '' %>>Comunitário</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold">Data e Horário de Início *</label>
+                                        <input type="text" name="data_inicio" class="form-control" value="<%= ev.data_inicio %>" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold">Local *</label>
+                                        <input type="text" name="local" class="form-control" value="<%= ev.local %>" required>
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label small fw-bold">Descrição Completa *</label>
+                                        <textarea name="descricao" class="form-control" rows="3" required><%= ev.descricao %></textarea>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-bold">URL da Imagem de Capa</label>
+                                        <input type="text" name="imagem_url" class="form-control" value="<%= ev.imagem_url %>">
+                                    </div>
+                                    <div class="col-md-3 d-flex align-items-end">
+                                        <div class="form-check mb-2">
+                                            <input class="form-check-input" type="checkbox" name="libras_disponivel" id="editLibras<%= ev.id %>" <%= ev.libras_disponivel ? 'checked' : '' %>>
+                                            <label class="form-check-label small fw-bold" for="editLibras<%= ev.id %>">LIBRAS</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-3 d-flex align-items-end">
+                                        <div class="form-check mb-2">
+                                            <input class="form-check-input" type="checkbox" name="ativo" id="editAtivo<%= ev.id %>" <%= ev.ativo ? 'checked' : '' %>>
+                                            <label class="form-check-label small fw-bold" for="editAtivo<%= ev.id %>">Ativo</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="modal-footer bg-light border-0 py-3">
+                                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                <button type="submit" class="btn btn-primary fw-bold px-4">Salvar Alterações</button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             </div>
